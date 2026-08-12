@@ -7,25 +7,20 @@ import { User } from '../server/src/models/User.js'
 dotenv.config()
 
 const liveUsers = [
-  {
-    name: 'Live Tracker Student 1',
-    email: 'tracker.student1@busbuddy.local',
-    password: 'Student@12345',
-    studentCode: 'STU-RT-001',
-    busId: 'BUS001',
-    routeId: 'ROUTE001',
-    pinnedStopId: 'stop-2',
-  },
-  {
-    name: 'Live Tracker Student 2',
-    email: 'tracker.student2@busbuddy.local',
-    password: 'Student@12345',
-    studentCode: 'STU-RT-002',
-    busId: 'BUS001',
-    routeId: 'ROUTE001',
-    pinnedStopId: 'stop-3',
-  },
-]
+  '9',
+  '10',
+  '11',
+  '12',
+  '13',
+].map((busId) => ({
+  name: `Bus ${busId} Tracker Student`,
+  email: `tracker.bus${busId}@busbuddy.local`,
+  password: 'Student@12345',
+  studentCode: `STU-BUS-${busId}`,
+  busId,
+  routeId: 'ROUTE-CURRENT',
+  pinnedStopId: 'custom',
+}))
 
 const usingMongo = await connectDatabase()
 
@@ -45,7 +40,7 @@ for (const liveUser of liveUsers) {
         passwordHash: await User.hashPassword(liveUser.password),
       },
     },
-    { new: true, upsert: true, setDefaultsOnInsert: true },
+    { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true },
   )
 
   await Student.findOneAndUpdate(
@@ -63,7 +58,7 @@ for (const liveUser of liveUsers) {
         customPin: null,
       },
     },
-    { new: true, upsert: true, setDefaultsOnInsert: true },
+    { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true },
   )
 
   console.log(`Seeded ${liveUser.email} -> ${liveUser.busId}/${liveUser.pinnedStopId}`)

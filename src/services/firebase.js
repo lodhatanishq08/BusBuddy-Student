@@ -54,22 +54,34 @@ export function subscribeToBus(busId, routeId, handlers) {
   )
 
   const unsubscribers = locationPaths.map((locationPath) =>
-    onValue(ref(database, locationPath), (snapshot) => {
-      if (snapshot.exists()) handlers.onLocation(snapshot.val())
-    }),
+    onValue(
+      ref(database, locationPath),
+      (snapshot) => {
+        if (snapshot.exists()) {
+          handlers.onLocation(snapshot.val(), locationPath)
+          return
+        }
+        handlers.onLocationMissing?.(locationPath)
+      },
+      (error) => handlers.onError?.(error),
+    ),
   )
 
   unsubscribers.push(
-    onValue(ref(database, busPath), (snapshot) => {
-      if (snapshot.exists()) handlers.onBus(snapshot.val())
-    }),
+    onValue(
+      ref(database, busPath),
+      (snapshot) => {
+        if (snapshot.exists()) handlers.onBus(snapshot.val())
+      },
+      (error) => handlers.onError?.(error),
+    ),
   )
 
   if (routeId) {
     unsubscribers.push(
       onValue(ref(database, routePath), (snapshot) => {
         if (snapshot.exists()) handlers.onRoute(snapshot.val())
-      }),
+      }, (error) => handlers.onError?.(error)),
     )
   }
 

@@ -638,6 +638,34 @@ input:focus {
   font-weight: 700;
 }
 
+.live-error-panel {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background:
+    linear-gradient(135deg, rgba(239, 68, 68, 0.12), transparent 46%),
+    #f8fafc;
+}
+
+.live-error-panel svg {
+  color: var(--danger);
+}
+
+.live-error-panel strong {
+  color: var(--ink);
+  font-size: 22px;
+}
+
+.live-error-panel span {
+  max-width: 360px;
+  color: var(--muted);
+  font-weight: 800;
+  line-height: 1.45;
+}
+
 .marked-screen {
   gap: 12px;
 }

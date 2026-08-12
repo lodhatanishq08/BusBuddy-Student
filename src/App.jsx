@@ -16,12 +16,13 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { loginStudent, registerStudent, saveStudentPreferences, setAuthToken } from './services/api'
-import { demoStudent } from './services/demoData'
 import { formatEtaLabel, getArrivalWindow } from './utils/eta'
 import { useBusTracker } from './hooks/useBusTracker'
 const LiveRouteMap = lazy(() =>
   import('./components/LiveRouteMap').then((module) => ({ default: module.LiveRouteMap })),
 )
+
+const busNumbers = ['9', '10', '11', '12', '13']
 const MarkLocationMap = lazy(() =>
   import('./components/MarkLocationMap').then((module) => ({ default: module.MarkLocationMap })),
 )
@@ -40,7 +41,7 @@ if (savedSession?.token) {
 
 function App() {
   const [session, setSession] = useState(savedSession)
-  const [student, setStudent] = useState(savedSession?.student ?? demoStudent)
+  const [student, setStudent] = useState(savedSession?.student ?? null)
   const [activeView, setActiveView] = useState('dashboard')
   const [authMode, setAuthMode] = useState('login')
   const tracker = useBusTracker(student)
@@ -48,7 +49,7 @@ function App() {
   const bus = tracker.bus
   const eta = tracker.eta
   const targetStop = useMemo(() => {
-    if (student.customPin?.lat && student.customPin?.lng) {
+    if (hasCoordinates(student?.customPin)) {
       return {
         id: 'custom',
         name: student.stopAlias || 'Custom boarding point',
@@ -63,7 +64,7 @@ function App() {
       lat: null,
       lng: null,
     }
-  }, [student.customPin, student.stopAlias])
+  }, [student?.customPin, student?.stopAlias])
 
   const persistSession = (nextSession) => {
     setSession(nextSession)
@@ -81,21 +82,19 @@ function App() {
   const handleSaveStudent = async (updates) => {
     const nextStudent = { ...student, ...updates }
     setStudent(nextStudent)
-    if (session?.token && !session.demo) {
+    if (session?.token) {
       const saved = await saveStudentPreferences(updates)
       const nextSession = { ...session, student: saved.student }
       persistSession(nextSession)
       return
     }
-
-    persistSession({ ...session, student: nextStudent })
   }
 
   const handleLogout = () => {
     localStorage.removeItem('busbuddy.session')
     setAuthToken(null)
     setSession(null)
-    setStudent(demoStudent)
+    setStudent(null)
     setActiveView('dashboard')
   }
 
@@ -105,7 +104,6 @@ function App() {
         authMode={authMode}
         onAuthModeChange={setAuthMode}
         onSubmit={handleAuth}
-        onDemo={() => persistSession({ token: 'demo-token', student: demoStudent, demo: true })}
       />
     )
   }
@@ -114,8 +112,8 @@ function App() {
     <main className="app-shell">
       <Header
         student={student}
-        demo={session.demo}
         connected={tracker.connected}
+        trackingState={tracker.trackingState}
         onLogout={handleLogout}
       />
 
@@ -126,6 +124,7 @@ function App() {
           eta={eta}
           targetStop={targetStop}
           connected={tracker.connected}
+          trackingState={tracker.trackingState}
           onTrack={() => setActiveView('track')}
         />
       )}
@@ -136,7 +135,8 @@ function App() {
           eta={eta}
           targetStop={targetStop}
           connected={tracker.connected}
-          onRefresh={tracker.refreshDemo}
+          trackingState={tracker.trackingState}
+          onRefresh={tracker.refresh}
         />
       )}
 
@@ -153,13 +153,13 @@ function App() {
   )
 }
 
-function AuthScreen({ authMode, onAuthModeChange, onSubmit, onDemo }) {
+function AuthScreen({ authMode, onAuthModeChange, onSubmit }) {
   const [form, setForm] = useState({
     name: '',
     email: '',
     password: '',
     studentCode: '',
-    busId: 'BUS001',
+    busId: '9',
   })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -254,7 +254,13 @@ function AuthScreen({ authMode, onAuthModeChange, onSubmit, onDemo }) {
             </label>
             <label>
               Bus
-              <input name="busId" value={form.busId} onChange={updateField} />
+              <select name="busId" value={form.busId} onChange={updateField}>
+                {busNumbers.map((busNumber) => (
+                  <option key={busNumber} value={busNumber}>
+                    Bus {busNumber}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
         )}
@@ -265,17 +271,12 @@ function AuthScreen({ authMode, onAuthModeChange, onSubmit, onDemo }) {
           {loading ? <RefreshCw className="spin" size={18} /> : <ShieldCheck size={18} />}
           {authMode === 'login' ? 'Continue' : 'Create account'}
         </button>
-
-        <button className="ghost-button" type="button" onClick={onDemo}>
-          Try demo dashboard
-          <ArrowRight size={18} />
-        </button>
       </form>
     </main>
   )
 }
 
-function Header({ student, demo, connected, onLogout }) {
+function Header({ student, connected, trackingState, onLogout }) {
   return (
     <header className="top-bar">
       <div>
@@ -283,7 +284,7 @@ function Header({ student, demo, connected, onLogout }) {
         <h2>{student.name || 'Student'}</h2>
       </div>
       <div className="header-actions">
-        <StatusPill connected={connected} demo={demo} />
+        <StatusPill connected={connected} trackingState={trackingState} />
         <button className="icon-button" type="button" aria-label="Log out" onClick={onLogout}>
           <LogOut size={20} />
         </button>
@@ -292,16 +293,16 @@ function Header({ student, demo, connected, onLogout }) {
   )
 }
 
-function Dashboard({ student, bus, eta, targetStop, connected, onTrack }) {
+function Dashboard({ student, bus, eta, targetStop, connected, trackingState, onTrack }) {
   return (
     <section className="screen dashboard-screen">
       <article className="glance-panel">
         <div className="glance-copy">
           <span>{bus.statusLabel}</span>
-          <strong>{formatEtaLabel(bus.status, eta)}</strong>
-          <p>{getArrivalWindow(eta)}</p>
+          <strong>{connected ? formatEtaLabel(bus.status, eta) : trackingState.label}</strong>
+          <p>{connected ? getArrivalWindow(eta) : trackingState.message}</p>
         </div>
-        <button className="round-action" type="button" aria-label="Open live map" onClick={onTrack}>
+        <button className="round-action" type="button" aria-label="Open live map" onClick={onTrack} disabled={!hasCoordinates(bus)}>
           <ArrowRight size={30} />
         </button>
         <div className="destination-row">
@@ -314,15 +315,16 @@ function Dashboard({ student, bus, eta, targetStop, connected, onTrack }) {
         <Metric icon={<BusFront size={20} />} label="Assigned bus" value={student.busId} />
         <Metric icon={<Clock3 size={20} />} label="Updated" value={bus.updatedAgo} />
         <Metric icon={<Navigation size={20} />} label="Speed" value={`${Math.round(bus.speedKmh)} km/h`} />
-        <Metric icon={connected ? <Wifi size={20} /> : <WifiOff size={20} />} label="Signal" value={connected ? 'Live' : 'Demo'} />
+        <Metric icon={connected ? <Wifi size={20} /> : <WifiOff size={20} />} label="Signal" value={trackingState.label} />
       </section>
 
     </section>
   )
 }
 
-function TrackView({ bus, eta, targetStop, connected, onRefresh }) {
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${bus.lat},${bus.lng}`
+function TrackView({ bus, eta, targetStop, connected, trackingState, onRefresh }) {
+  const hasBusLocation = Number.isFinite(bus.lat) && Number.isFinite(bus.lng)
+  const mapsUrl = hasBusLocation ? `https://www.google.com/maps/search/?api=1&query=${bus.lat},${bus.lng}` : '#'
 
   return (
     <section className="screen track-screen">
@@ -330,16 +332,27 @@ function TrackView({ bus, eta, targetStop, connected, onRefresh }) {
         <RefreshCw size={19} />
       </button>
 
-      <Suspense fallback={<div className="live-map map-loading">Loading Google Maps...</div>}>
-        <LiveRouteMap bus={bus} targetStop={targetStop} connected={connected} />
-      </Suspense>
+      {hasBusLocation ? (
+        <Suspense fallback={<div className="live-map map-loading">Loading Google Maps...</div>}>
+          <LiveRouteMap bus={bus} targetStop={targetStop} connected={connected} trackingState={trackingState} />
+        </Suspense>
+      ) : (
+        <LiveTrackingError trackingState={trackingState} />
+      )}
 
       <article className="arrival-card">
         <div>
           <span>ESTIMATED ARRIVAL</span>
-          <h3>{formatEtaLabel(bus.status, eta)}</h3>
+          <h3>{connected ? formatEtaLabel(bus.status, eta) : trackingState.label}</h3>
         </div>
-        <a href={mapsUrl} target="_blank" rel="noreferrer" className="round-action small" aria-label="Open bus in Google Maps">
+        <a
+          href={mapsUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="round-action small"
+          aria-label="Open bus in Google Maps"
+          aria-disabled={!hasBusLocation}
+        >
           <LocateFixed size={22} />
         </a>
         <div className="destination-row dark-text">
@@ -348,6 +361,16 @@ function TrackView({ bus, eta, targetStop, connected, onRefresh }) {
         </div>
       </article>
     </section>
+  )
+}
+
+function LiveTrackingError({ trackingState }) {
+  return (
+    <article className="live-map live-error-panel">
+      <WifiOff size={36} />
+      <strong>{trackingState.title}</strong>
+      <span>{trackingState.message}</span>
+    </article>
   )
 }
 
@@ -443,21 +466,25 @@ function Metric({ icon, label, value }) {
   )
 }
 
-function StatusPill({ connected, demo }) {
+function StatusPill({ connected, trackingState }) {
   return (
     <span className={connected ? 'status-pill' : 'status-pill muted'}>
       {connected ? <Wifi size={14} /> : <WifiOff size={14} />}
-      {connected ? 'Live' : demo ? 'Demo' : 'Offline'}
+      {trackingState.label}
     </span>
   )
 }
 
 function formatMarkedLocation(targetStop) {
-  if (!targetStop?.lat || !targetStop?.lng) {
+  if (!hasCoordinates(targetStop)) {
     return 'No marked location yet. Use the Marked section to save your pickup point.'
   }
 
   return `${targetStop.lat.toFixed(5)}, ${targetStop.lng.toFixed(5)}`
+}
+
+function hasCoordinates(point) {
+  return Number.isFinite(point?.lat) && Number.isFinite(point?.lng)
 }
 
 export default App

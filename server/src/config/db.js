@@ -2,7 +2,7 @@ import mongoose from 'mongoose'
 
 export async function connectDatabase() {
   if (!process.env.MONGO_URI) {
-    console.warn('MONGO_URI is not set. API is using an in-memory demo store.')
+    console.warn('MONGO_URI is not set. API is using a temporary in-memory auth store.')
     return false
   }
 
@@ -16,7 +16,7 @@ export async function connectDatabase() {
     return true
   } catch (error) {
     console.warn(`MongoDB connection failed: ${error.message}`)
-    console.warn('API is falling back to the in-memory demo store.')
+    console.warn('API is falling back to a temporary in-memory auth store.')
     return false
   }
 }

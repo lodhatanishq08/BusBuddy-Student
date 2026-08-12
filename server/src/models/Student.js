@@ -6,8 +6,8 @@ const studentSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, lowercase: true, trim: true },
     studentCode: { type: String, default: '', trim: true },
-    busId: { type: String, required: true, trim: true },
-    routeId: { type: String, default: 'ROUTE-LAKE-01', trim: true },
+    busId: { type: String, required: true, enum: ['9', '10', '11', '12', '13'], trim: true },
+    routeId: { type: String, default: 'ROUTE-CURRENT', trim: true },
     pinnedStopId: { type: String, default: 'stop-2', trim: true },
     stopAlias: { type: String, default: '', trim: true },
     customPin: {
@@ -28,7 +28,7 @@ studentSchema.methods.toClient = function toClient() {
     routeId: this.routeId,
     pinnedStopId: this.pinnedStopId,
     stopAlias: this.stopAlias,
-    customPin: this.customPin?.lat ? this.customPin : null,
+    customPin: Number.isFinite(this.customPin?.lat) && Number.isFinite(this.customPin?.lng) ? this.customPin : null,
   }
 }
 

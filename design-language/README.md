@@ -15,7 +15,7 @@ The source tokens live in `tokens.css` and mirror `src/styles/design-tokens.css`
 
 ## Components
 
-- `top-bar`: student greeting, live/demo status, profile/logout action.
+- `top-bar`: student greeting, live/offline status, profile/logout action.
 - `glance-panel`: black ETA card with yellow primary action.
 - `metric-card`: compact dashboard facts for mobile scanning.
 - `live-map`: route visualization and live bus marker.

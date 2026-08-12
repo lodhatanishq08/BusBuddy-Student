@@ -2,20 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
 import { markerIcon } from './mapMarkers'
 
-export function LiveRouteMap({ bus, targetStop, connected }) {
+export function LiveRouteMap({ bus, targetStop, connected, trackingState }) {
   if (!googleMapsApiKey) {
-    return <GoogleMapsConfigRequired connected={connected} />
+    return <GoogleMapsConfigRequired connected={connected} trackingState={trackingState} />
   }
 
-  return <GoogleRouteMap bus={bus} targetStop={targetStop} connected={connected} />
+  return <GoogleRouteMap bus={bus} targetStop={targetStop} connected={connected} trackingState={trackingState} />
 }
 
-function GoogleMapsConfigRequired({ connected }) {
+function GoogleMapsConfigRequired({ connected, trackingState }) {
   return (
     <div className="live-map google-map-required">
       <div className="live-badge">
         <span className={connected ? 'pulse' : 'pulse offline'} />
-        {connected ? 'LIVE DATA' : 'DEMO DATA'}
+        {trackingState?.label || 'Config missing'}
       </div>
       <div className="map-required-copy">
         <strong>Google Maps API key required</strong>
@@ -25,7 +25,7 @@ function GoogleMapsConfigRequired({ connected }) {
   )
 }
 
-function GoogleRouteMap({ bus, targetStop, connected }) {
+function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
   const canvasRef = useRef(null)
   const mapRef = useRef(null)
   const initialCenterRef = useRef(null)
@@ -126,7 +126,7 @@ function GoogleRouteMap({ bus, targetStop, connected }) {
       <div className="google-map-canvas" ref={canvasRef} />
       <div className="live-badge">
         <span className={connected ? 'pulse' : 'pulse offline'} />
-        {connected ? 'LIVE' : 'DEMO'}
+        {trackingState?.label || 'Offline'}
       </div>
     </div>
   )

@@ -21,28 +21,51 @@ npm run dev
 
 The React app runs at `http://localhost:5173` and the API runs at `http://localhost:5050`.
 
-If `MONGO_URI` or Firebase credentials are not configured, the app still runs with an in-memory auth store and animated demo bus data.
+The student app does not show mock bus data. If MongoDB, Firebase, the driver app, or the network is unavailable, the UI shows a specific error state.
+
+## Bus IDs
+
+Use these exact bus IDs in MongoDB and Firebase:
+
+- `9`
+- `10`
+- `11`
+- `12`
+- `13`
 
 ## Firebase Data Shape
 
 Default paths are configurable in `.env`:
 
-- `buses/{busId}/location`
-- `buses/{busId}`
-- `routes/{routeId}`
+- `v2/live/{busId}`
+- `v2/buses/{busId}`
+- `v2/routes/{routeId}`
+
+For example, bus 9 live location must be written to `v2/live/9`.
 
 Expected location payload:
 
 ```json
 {
-  "latitude": 24.5712,
-  "longitude": 73.6915,
+  "lat": 24.5712,
+  "lng": 73.6915,
   "speed": 8.4,
-  "timestamp": 1786510120000
+  "accuracy": 18.5,
+  "heading": 90,
+  "status": "en_route",
+  "tripId": "trip_9_current",
+  "updatedAt": 1786510120000
 }
 ```
 
-`speed` is treated as meters per second. Use `speedKmh` if the driver app already sends km/h.
+Required fields are `lat`, `lng`, `status`, and `updatedAt`. `speed` is treated as meters per second. Use `speedKmh` if the driver app already sends km/h.
+
+Valid `status` values:
+
+- `en_route`
+- `paused`
+- `completed`
+- `offline`
 
 ## Google Maps
 
@@ -53,7 +76,7 @@ VITE_GOOGLE_MAPS_API_KEY=your-browser-key
 VITE_GOOGLE_MAPS_MAP_ID=optional-cloud-map-id
 ```
 
-Restart `npm run dev` after changing these values. Without a key, the tracking screen uses the built-in fallback route map.
+Restart `npm run dev` after changing these values.
 
 ## Design Language
 
