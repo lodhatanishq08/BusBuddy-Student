@@ -1,0 +1,138 @@
+import cors from 'cors'
+import dotenv from 'dotenv'
+import express from 'express'
+import helmet from 'helmet'
+import morgan from 'morgan'
+import { connectDatabase } from './src/config/db.js'
+import { authRequired, signToken } from './src/middleware/auth.js'
+import { Student } from './src/models/Student.js'
+import { User } from './src/models/User.js'
+import { loginSchema, preferenceSchema, registerSchema } from './src/validation.js'
+import { memoryStore } from './src/memoryStore.js'
+
+dotenv.config()
+
+const app = express()
+const port = process.env.PORT || 5050
+const usingMongo = await connectDatabase()
+
+app.use(helmet())
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }))
+app.use(express.json({ limit: '1mb' }))
+app.use(morgan('dev'))
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, database: usingMongo ? 'mongodb' : 'memory' })
+})
+
+app.post('/api/auth/register', async (req, res, next) => {
+  try {
+    const payload = registerSchema.parse(req.body)
+    const existing = usingMongo
+      ? await User.findOne({ email: payload.email })
+      : memoryStore.findUserByEmail(payload.email)
+
+    if (existing) {
+      return res.status(409).json({ message: 'A student already exists for this email.' })
+    }
+
+    if (!usingMongo) {
+      const session = await memoryStore.register(payload)
+      return res.status(201).json(session)
+    }
+
+    const user = await User.create({
+      name: payload.name,
+      email: payload.email,
+      passwordHash: await User.hashPassword(payload.password),
+      role: 'student',
+    })
+
+    const student = await Student.create({
+      userId: user._id,
+      name: payload.name,
+      email: payload.email,
+      studentCode: payload.studentCode,
+      busId: payload.busId,
+      routeId: payload.routeId,
+      pinnedStopId: payload.pinnedStopId,
+    })
+
+    res.status(201).json({ token: signToken(user), student: student.toClient() })
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.post('/api/auth/login', async (req, res, next) => {
+  try {
+    const payload = loginSchema.parse(req.body)
+
+    if (!usingMongo) {
+      const session = await memoryStore.login(payload)
+      if (!session) return res.status(401).json({ message: 'Invalid email or password.' })
+      return res.json(session)
+    }
+
+    const user = await User.findOne({ email: payload.email })
+    if (!user || !(await user.verifyPassword(payload.password))) {
+      return res.status(401).json({ message: 'Invalid email or password.' })
+    }
+
+    const student = await Student.findOne({ userId: user._id })
+    if (!student) return res.status(404).json({ message: 'Student profile not found.' })
+
+    res.json({ token: signToken(user), student: student.toClient() })
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.get('/api/students/me', authRequired, async (req, res, next) => {
+  try {
+    if (!usingMongo) {
+      return res.json({ student: memoryStore.findStudentByUserId(req.user.sub) })
+    }
+
+    const student = await Student.findOne({ userId: req.user.sub })
+    if (!student) return res.status(404).json({ message: 'Student profile not found.' })
+    res.json({ student: student.toClient() })
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.patch('/api/students/me/preferences', authRequired, async (req, res, next) => {
+  try {
+    const payload = preferenceSchema.parse(req.body)
+
+    if (!usingMongo) {
+      const student = memoryStore.updateStudent(req.user.sub, payload)
+      return res.json({ student })
+    }
+
+    const student = await Student.findOneAndUpdate(
+      { userId: req.user.sub },
+      { $set: payload },
+      { new: true, runValidators: true },
+    )
+
+    if (!student) return res.status(404).json({ message: 'Student profile not found.' })
+    res.json({ student: student.toClient() })
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.use((error, _req, res, _next) => {
+  if (error.name === 'ZodError') {
+    return res.status(400).json({ message: error.issues[0]?.message || 'Invalid request.' })
+  }
+
+  console.error(error)
+  res.status(500).json({ message: 'Something went wrong.' })
+})
+
+app.listen(port, () => {
+  console.log(`BusBuddy Student API listening on http://localhost:${port}`)
+})
