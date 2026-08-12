@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, LocateFixed, Search, Trash2 } from 'lucide-react'
 import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
+import { markerIcon } from './mapMarkers'
 
 const fallbackCenter = { lat: 24.5173906, lng: 73.7513976 }
 
@@ -15,6 +16,14 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
   const [suggestions, setSuggestions] = useState([])
   const [pendingPin, setPendingPin] = useState(currentLocation)
   const [mapError, setMapError] = useState('')
+
+  useEffect(() => {
+    setPendingPin(currentLocation)
+    if (currentLocation && mapRef.current) {
+      mapRef.current.panTo(currentLocation)
+      mapRef.current.setZoom(17)
+    }
+  }, [currentLocation])
 
   useEffect(() => {
     if (!googleMapsApiKey) return undefined
@@ -63,7 +72,8 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
       map: mapRef.current,
       position: pendingPin,
       title: currentAlias || 'Marked bus stop',
-      label: 'STOP',
+      icon: markerIcon('stop', window.google),
+      optimized: false,
     })
   }, [pendingPin, currentAlias])
 

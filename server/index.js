@@ -29,7 +29,7 @@ app.use(
         fontSrc: ["'self'", 'https:', 'data:'],
         formAction: ["'self'"],
         frameAncestors: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'https://maps.gstatic.com', 'https://maps.googleapis.com'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'https://*.googleapis.com', 'https://*.gstatic.com'],
         objectSrc: ["'none'"],
         scriptSrc: ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
         scriptSrcAttr: ["'none'"],

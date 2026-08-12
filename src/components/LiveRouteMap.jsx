@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
+import { markerIcon } from './mapMarkers'
 
 export function LiveRouteMap({ bus, targetStop, connected }) {
   if (!googleMapsApiKey) {
@@ -83,8 +84,7 @@ function GoogleRouteMap({ bus, targetStop, connected }) {
         map,
         position: { lat: targetStop.lat, lng: targetStop.lng },
         title: targetStop.name,
-        className: 'gm-pin-marker',
-        text: 'P',
+        kind: 'stop',
       })
     }
 
@@ -93,8 +93,7 @@ function GoogleRouteMap({ bus, targetStop, connected }) {
       map,
       position: { lat: bus.lat, lng: bus.lng },
       title: `Live ${bus.busId}`,
-      className: 'gm-bus-marker',
-      text: 'BUS',
+      kind: 'bus',
     })
 
     const bounds = new google.maps.LatLngBounds()
@@ -133,21 +132,13 @@ function GoogleRouteMap({ bus, targetStop, connected }) {
   )
 }
 
-function createMarker({ google, map, position, title, className, text }) {
-  const AdvancedMarkerElement = google.maps.marker?.AdvancedMarkerElement
-
-  if (AdvancedMarkerElement && googleMapsMapId) {
-    const content = document.createElement('span')
-    content.className = className
-    content.textContent = text
-    return new AdvancedMarkerElement({ map, position, title, content })
-  }
-
+function createMarker({ google, map, position, title, kind }) {
   return new google.maps.Marker({
     map,
     position,
     title,
-    label: text || undefined,
+    icon: markerIcon(kind, google),
+    optimized: false,
   })
 }
 
