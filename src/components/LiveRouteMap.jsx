@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
 import { createOverlayMarker } from './mapMarkers'
 
+const defaultTrackingZoom = 17
+
 export function LiveRouteMap({ bus, targetStop, connected, trackingState }) {
   if (!googleMapsApiKey) {
     return <GoogleMapsConfigRequired connected={connected} trackingState={trackingState} />
@@ -53,7 +55,7 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
 
         mapRef.current = new maps.Map(canvasRef.current, {
           center: initialCenterRef.current,
-          zoom: 15,
+          zoom: defaultTrackingZoom,
           disableDefaultUI: true,
           clickableIcons: false,
           gestureHandling: 'greedy',
@@ -99,27 +101,11 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
       kind: 'bus',
     })
 
-    const bounds = new google.maps.LatLngBounds()
-    const points = [{ lat: bus.lat, lng: bus.lng }]
-    if (targetStop?.lat && targetStop?.lng) {
-      points.push({ lat: targetStop.lat, lng: targetStop.lng })
-    }
-    points.forEach((point) => {
-      bounds.extend(point)
-    })
-    if (points.length > 1) {
-      if (!hasFitInitialBoundsRef.current) {
-        map.fitBounds(bounds, 52)
-        hasFitInitialBoundsRef.current = true
-      } else {
-        map.panTo(points[0])
-      }
-    } else {
-      map.panTo(points[0])
-      if (!hasFitInitialBoundsRef.current) {
-        map.setZoom(Math.max(map.getZoom() || 15, 15))
-        hasFitInitialBoundsRef.current = true
-      }
+    const busPoint = { lat: bus.lat, lng: bus.lng }
+    map.panTo(busPoint)
+    if (!hasFitInitialBoundsRef.current) {
+      map.setZoom(defaultTrackingZoom)
+      hasFitInitialBoundsRef.current = true
     }
   }, [bus.busId, bus.lat, bus.lng, targetStop])
 
