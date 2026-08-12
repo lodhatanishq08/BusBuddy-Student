@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, LocateFixed, Search, Trash2 } from 'lucide-react'
 import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
-import { markerOptions } from './mapMarkers'
+import { createOverlayMarker } from './mapMarkers'
 
 const fallbackCenter = { lat: 24.5173906, lng: 73.7513976 }
 
@@ -72,12 +72,12 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
 
     if (!pendingPin?.lat || !pendingPin?.lng) return
 
-    markerRef.current = new window.google.maps.Marker({
+    markerRef.current = createOverlayMarker({
+      google: window.google,
       map: mapRef.current,
       position: pendingPin,
       title: currentAlias || 'Marked bus stop',
-      ...markerOptions('stop', window.google),
-      optimized: false,
+      kind: 'stop',
     })
   }, [pendingPin, currentAlias, mapReady])
 

@@ -855,6 +855,55 @@ input:focus {
   background: var(--accent-blue);
 }
 
+.google-overlay-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  user-select: none;
+  pointer-events: auto;
+  will-change: transform;
+}
+
+.bus-overlay-marker {
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 1000;
+  box-shadow: 0 8px 18px rgba(8, 8, 8, 0.24), 0 0 0 3px rgba(255, 255, 255, 0.96);
+}
+
+.stop-overlay-marker {
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--surface);
+  border-radius: 50% 50% 50% 0;
+  background: var(--danger);
+  box-shadow: 0 8px 18px rgba(8, 8, 8, 0.22);
+}
+
+.stop-overlay-marker::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.stop-overlay-marker span {
+  position: absolute;
+  inset: 13px;
+  border-radius: 50%;
+  background: var(--danger);
+  z-index: 1;
+  rotate: 45deg;
+}
+
 .map-grid {
   position: absolute;
   inset: 0;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
-import { markerOptions } from './mapMarkers'
+import { createOverlayMarker } from './mapMarkers'
 
 export function LiveRouteMap({ bus, targetStop, connected, trackingState }) {
   if (!googleMapsApiKey) {
@@ -146,12 +146,12 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
 }
 
 function createMarker({ google, map, position, title, kind }) {
-  return new google.maps.Marker({
+  return createOverlayMarker({
+    google,
     map,
     position,
     title,
-    ...markerOptions(kind, google),
-    optimized: false,
+    kind,
   })
 }
 
