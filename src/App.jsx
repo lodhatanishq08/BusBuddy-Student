@@ -447,7 +447,7 @@ function StatusPill({ connected, demo }) {
   return (
     <span className={connected ? 'status-pill' : 'status-pill muted'}>
       {connected ? <Wifi size={14} /> : <WifiOff size={14} />}
-      {demo ? 'Demo' : connected ? 'Live' : 'Offline'}
+      {connected ? 'Live' : demo ? 'Demo' : 'Offline'}
     </span>
   )
 }

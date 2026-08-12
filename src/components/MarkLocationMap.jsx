@@ -12,16 +12,18 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
   const autocompleteRef = useRef(null)
   const placesServiceRef = useRef(null)
   const searchSessionRef = useRef(null)
+  const initialLocationRef = useRef(currentLocation)
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState([])
   const [pendingPin, setPendingPin] = useState(currentLocation)
+  const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState('')
 
   useEffect(() => {
-    setPendingPin(currentLocation)
-    if (currentLocation && mapRef.current) {
-      mapRef.current.panTo(currentLocation)
-      mapRef.current.setZoom(17)
+    if (currentLocation?.lat && currentLocation?.lng) {
+      setPendingPin(currentLocation)
+      mapRef.current?.panTo(currentLocation)
+      mapRef.current?.setZoom(17)
     }
   }, [currentLocation])
 
@@ -34,10 +36,11 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
         const { maps, places } = await loadGoogleMapsLibraries('maps', 'places', 'marker')
         if (cancelled || !canvasRef.current) return
 
-        const center = currentLocation || fallbackCenter
+        const initialLocation = initialLocationRef.current
+        const center = initialLocation || fallbackCenter
         mapRef.current = new maps.Map(canvasRef.current, {
           center,
-          zoom: currentLocation ? 17 : 15,
+          zoom: initialLocation ? 17 : 15,
           disableDefaultUI: true,
           clickableIcons: false,
           gestureHandling: 'greedy',
@@ -47,6 +50,7 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
         autocompleteRef.current = new places.AutocompleteService()
         placesServiceRef.current = new places.PlacesService(mapRef.current)
         searchSessionRef.current = new places.AutocompleteSessionToken()
+        setMapReady(true)
       } catch (error) {
         setMapError(error.message || 'Google Maps failed to load.')
       }
@@ -58,10 +62,10 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
       cancelled = true
       detachMarker(markerRef.current)
     }
-  }, [currentLocation])
+  }, [])
 
   useEffect(() => {
-    if (!mapRef.current || !window.google?.maps) return
+    if (!mapReady || !mapRef.current || !window.google?.maps) return
 
     detachMarker(markerRef.current)
     markerRef.current = null
@@ -75,7 +79,7 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
       icon: markerIcon('stop', window.google),
       optimized: false,
     })
-  }, [pendingPin, currentAlias])
+  }, [pendingPin, currentAlias, mapReady])
 
   useEffect(() => {
     if (!query.trim() || query.trim().length < 3 || !autocompleteRef.current || !searchSessionRef.current) {
