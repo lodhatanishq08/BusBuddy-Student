@@ -46,7 +46,7 @@ Expected location payload:
 
 ## Google Maps
 
-Enable **Maps JavaScript API** in Google Cloud Console, create a browser API key, then set:
+Enable **Maps JavaScript API** and **Places API** in Google Cloud Console, create a browser API key, then set:
 
 ```env
 VITE_GOOGLE_MAPS_API_KEY=your-browser-key

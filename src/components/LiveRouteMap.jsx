@@ -1,16 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { importLibrary, setOptions } from '@googlemaps/js-api-loader'
-
-const googleMapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY
-const googleMapsMapId = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID
-
-if (googleMapsApiKey) {
-  setOptions({
-    key: googleMapsApiKey,
-    v: 'weekly',
-    mapIds: googleMapsMapId ? [googleMapsMapId] : undefined,
-  })
-}
+import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
 
 export function LiveRouteMap({ bus, targetStop, connected }) {
   if (!googleMapsApiKey) {
@@ -57,11 +46,10 @@ function GoogleRouteMap({ bus, targetStop, connected }) {
 
     async function initMap() {
       try {
-        const { Map } = await importLibrary('maps')
-        await importLibrary('marker')
+        const { maps } = await loadGoogleMapsLibraries('maps', 'marker')
         if (cancelled || !canvasRef.current) return
 
-        mapRef.current = new Map(canvasRef.current, {
+        mapRef.current = new maps.Map(canvasRef.current, {
           center: initialCenterRef.current,
           zoom: 15,
           disableDefaultUI: true,
@@ -182,24 +170,3 @@ function detachMarker(marker) {
     marker.setMap(null)
   }
 }
-
-const mapStyles = [
-  {
-    featureType: 'poi',
-    stylers: [{ visibility: 'off' }],
-  },
-  {
-    featureType: 'transit',
-    stylers: [{ visibility: 'off' }],
-  },
-  {
-    featureType: 'road',
-    elementType: 'geometry',
-    stylers: [{ color: '#ffffff' }],
-  },
-  {
-    featureType: 'water',
-    elementType: 'geometry',
-    stylers: [{ color: '#dbeafe' }],
-  },
-]

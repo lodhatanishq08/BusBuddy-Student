@@ -10,7 +10,6 @@ import {
   Navigation,
   Pin,
   RefreshCw,
-  Search,
   Settings2,
   ShieldCheck,
   Wifi,
@@ -22,6 +21,9 @@ import { formatEtaLabel, getArrivalWindow } from './utils/eta'
 import { useBusTracker } from './hooks/useBusTracker'
 const LiveRouteMap = lazy(() =>
   import('./components/LiveRouteMap').then((module) => ({ default: module.LiveRouteMap })),
+)
+const MarkLocationMap = lazy(() =>
+  import('./components/MarkLocationMap').then((module) => ({ default: module.MarkLocationMap })),
 )
 
 const savedSession = (() => {
@@ -125,7 +127,6 @@ function App() {
           targetStop={targetStop}
           connected={tracker.connected}
           onTrack={() => setActiveView('track')}
-          onManageStop={() => setActiveView('stops')}
         />
       )}
 
@@ -291,7 +292,7 @@ function Header({ student, demo, connected, onLogout }) {
   )
 }
 
-function Dashboard({ student, bus, eta, targetStop, connected, onTrack, onManageStop }) {
+function Dashboard({ student, bus, eta, targetStop, connected, onTrack }) {
   return (
     <section className="screen dashboard-screen">
       <article className="glance-panel">
@@ -316,32 +317,6 @@ function Dashboard({ student, bus, eta, targetStop, connected, onTrack, onManage
         <Metric icon={connected ? <Wifi size={20} /> : <WifiOff size={20} />} label="Signal" value={connected ? 'Live' : 'Demo'} />
       </section>
 
-      <article className="bus-card">
-        <div>
-          <span>MARKED LOCATION</span>
-          <h3>{targetStop.name}</h3>
-          <p>{formatMarkedLocation(targetStop)}</p>
-        </div>
-        <button className="outline-button" type="button" onClick={onManageStop}>
-          <Pin size={18} />
-          Mark location
-        </button>
-      </article>
-
-      <section className="live-summary">
-        <div className="section-title">
-          <Navigation size={20} />
-          <h3>Live Tracking</h3>
-        </div>
-        <p>
-          Your assigned bus location is read from Firebase in real time. Open Track to see the bus movement and your
-          marked location together on the map.
-        </p>
-        <button className="primary-button" type="button" onClick={onTrack}>
-          <Navigation size={18} />
-          Track bus
-        </button>
-      </section>
     </section>
   )
 }
@@ -351,15 +326,9 @@ function TrackView({ bus, eta, targetStop, connected, onRefresh }) {
 
   return (
     <section className="screen track-screen">
-      <div className="map-toolbar">
-        <label className="search-shell">
-          <Search size={18} />
-          <input placeholder="Search address..." />
-        </label>
-        <button className="icon-button dark" type="button" aria-label="Refresh location" onClick={onRefresh}>
-          <RefreshCw size={19} />
-        </button>
-      </div>
+      <button className="icon-button dark map-refresh" type="button" aria-label="Refresh location" onClick={onRefresh}>
+        <RefreshCw size={19} />
+      </button>
 
       <Suspense fallback={<div className="live-map map-loading">Loading Google Maps...</div>}>
         <LiveRouteMap bus={bus} targetStop={targetStop} connected={connected} />
@@ -388,61 +357,54 @@ function StopManager({ student, targetStop, onSave }) {
   const [saving, setSaving] = useState(false)
 
   const save = async () => {
+    await saveLocation(customPin)
+  }
+
+  const saveLocation = async (pin) => {
+    if (!pin) return
     setSaving(true)
     try {
       await onSave({
-        pinnedStopId: customPin ? 'custom' : student.pinnedStopId,
+        pinnedStopId: 'custom',
         stopAlias: alias,
-        customPin,
+        customPin: pin,
       })
     } finally {
       setSaving(false)
     }
   }
 
-  const useCurrentPosition = () => {
-    if (!navigator.geolocation) return
-    navigator.geolocation.getCurrentPosition((position) => {
-      setCustomPin({
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
-      })
-    })
-  }
-
   return (
-    <section className="screen stops-screen">
-      <div className="section-title">
+    <section className="screen marked-screen">
+      <div className="section-title marked-title">
         <Settings2 size={20} />
         <h3>Marked Location</h3>
       </div>
 
-      <label className="field-card">
+      <Suspense fallback={<div className="mark-map-shell map-loading">Loading Google Maps...</div>}>
+        <MarkLocationMap
+          currentLocation={customPin}
+          currentAlias={alias}
+          saving={saving}
+          onConfirm={(pin) => {
+            setCustomPin(pin)
+            saveLocation(pin)
+          }}
+        />
+      </Suspense>
+
+      <label className="field-card location-name-card">
         Location name
         <input value={alias} onChange={(event) => setAlias(event.target.value)} placeholder={targetStop.name} />
       </label>
 
-      <article className="marked-location-card">
-        <span>Current marked point</span>
-        <strong>{targetStop.name}</strong>
-        <small>{formatMarkedLocation(targetStop)}</small>
-      </article>
-
-      <button className="outline-button full" type="button" onClick={useCurrentPosition}>
-        <LocateFixed size={18} />
-        Mark my current location
-      </button>
-
-      {customPin && (
-        <p className="hint">
-          New marked location: {customPin.lat.toFixed(5)}, {customPin.lng.toFixed(5)}
-        </p>
-      )}
-
-      <button className="primary-button sticky-save" type="button" onClick={save} disabled={saving}>
-        {saving ? <RefreshCw className="spin" size={18} /> : <CheckCircle2 size={18} />}
-        Save location
-      </button>
+      <div className="marked-footer">
+        <span>{formatMarkedLocation({ lat: customPin?.lat, lng: customPin?.lng })}</span>
+        <button className="primary-button compact" type="button" onClick={save} disabled={!customPin || saving}>
+          {saving ? <RefreshCw className="spin" size={18} /> : <CheckCircle2 size={18} />}
+          Save
+        </button>
+      </div>
     </section>
   )
 }
