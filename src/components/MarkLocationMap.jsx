@@ -7,6 +7,8 @@ const fallbackCenter = { lat: 24.5173906, lng: 73.7513976 }
 
 export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, saving }) {
   const canvasRef = useRef(null)
+  const searchRef = useRef(null)
+  const inputRef = useRef(null)
   const mapRef = useRef(null)
   const markerRef = useRef(null)
   const autocompleteRef = useRef(null)
@@ -46,6 +48,14 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
           gestureHandling: 'greedy',
           mapId: googleMapsMapId || undefined,
           styles: googleMapsMapId ? undefined : mapStyles,
+        })
+        mapRef.current.addListener('dragstart', () => {
+          setSuggestions([])
+          inputRef.current?.blur()
+        })
+        mapRef.current.addListener('click', () => {
+          setSuggestions([])
+          inputRef.current?.blur()
         })
         autocompleteRef.current = new places.AutocompleteService()
         placesServiceRef.current = new places.PlacesService(mapRef.current)
@@ -103,6 +113,17 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
     return () => window.clearTimeout(timeoutId)
   }, [query])
 
+  useEffect(() => {
+    const closeSuggestions = (event) => {
+      if (searchRef.current?.contains(event.target)) return
+      setSuggestions([])
+      inputRef.current?.blur()
+    }
+
+    document.addEventListener('pointerdown', closeSuggestions)
+    return () => document.removeEventListener('pointerdown', closeSuggestions)
+  }, [])
+
   const selectSuggestion = (suggestion) => {
     if (!placesServiceRef.current || !searchSessionRef.current) return
 
@@ -132,12 +153,16 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
     if (!center) return
     const nextPin = { lat: center.lat(), lng: center.lng() }
     setPendingPin(nextPin)
+    setSuggestions([])
+    inputRef.current?.blur()
   }
 
   const deleteMarker = () => {
     setPendingPin(null)
     detachMarker(markerRef.current)
     markerRef.current = null
+    setSuggestions([])
+    inputRef.current?.blur()
   }
 
   if (!googleMapsApiKey) {
@@ -164,10 +189,15 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
     <section className="mark-map-shell">
       <div className="google-map-canvas" ref={canvasRef} />
 
-      <div className="mark-search">
+      <div className="mark-search" ref={searchRef}>
         <label className="search-shell floating-search">
           <Search size={18} />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your stop..." />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search your stop..."
+          />
         </label>
 
         {suggestions.length > 0 && (
