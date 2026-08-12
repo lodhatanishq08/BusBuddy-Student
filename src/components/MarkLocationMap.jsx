@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, LocateFixed, Search, Trash2 } from 'lucide-react'
 import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
-import { markerIcon } from './mapMarkers'
+import { markerOptions } from './mapMarkers'
 
 const fallbackCenter = { lat: 24.5173906, lng: 73.7513976 }
 
@@ -76,7 +76,7 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
       map: mapRef.current,
       position: pendingPin,
       title: currentAlias || 'Marked bus stop',
-      icon: markerIcon('stop', window.google),
+      ...markerOptions('stop', window.google),
       optimized: false,
     })
   }, [pendingPin, currentAlias, mapReady])

@@ -1,34 +1,41 @@
-export function markerIcon(kind, google) {
-  const svg = kind === 'bus' ? busSvg() : stopSvg()
-  const anchor = kind === 'bus' ? [26, 26] : [18, 42]
-  const scaledSize = kind === 'bus' ? [52, 52] : [36, 42]
+export function markerOptions(kind, google) {
+  if (kind === 'bus') {
+    return {
+      icon: {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: 18,
+        fillColor: '#f6c900',
+        fillOpacity: 1,
+        strokeColor: '#080808',
+        strokeWeight: 3,
+      },
+      label: {
+        text: 'BUS',
+        color: '#080808',
+        fontSize: '10px',
+        fontWeight: '900',
+      },
+      zIndex: 20,
+    }
+  }
 
   return {
-    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-    scaledSize: new google.maps.Size(scaledSize[0], scaledSize[1]),
-    anchor: new google.maps.Point(anchor[0], anchor[1]),
+    icon: {
+      path: 'M 0,-24 C -13,-24 -24,-13 -24,0 C -24,18 0,36 0,36 C 0,36 24,18 24,0 C 24,-13 13,-24 0,-24 Z',
+      scale: 0.82,
+      fillColor: '#dc2626',
+      fillOpacity: 1,
+      strokeColor: '#ffffff',
+      strokeWeight: 4,
+      anchor: new google.maps.Point(0, 36),
+      labelOrigin: new google.maps.Point(0, -6),
+    },
+    label: {
+      text: '●',
+      color: '#ffffff',
+      fontSize: '18px',
+      fontWeight: '900',
+    },
+    zIndex: 10,
   }
-}
-
-function busSvg() {
-  return `
-    <svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 52 52">
-      <circle cx="26" cy="26" r="25" fill="#f6c900" stroke="#ffffff" stroke-width="4"/>
-      <rect x="14" y="12" width="24" height="28" rx="6" fill="#080808"/>
-      <rect x="17" y="16" width="18" height="10" rx="2" fill="#ffffff"/>
-      <circle cx="20" cy="36" r="3" fill="#f6c900"/>
-      <circle cx="32" cy="36" r="3" fill="#f6c900"/>
-      <path d="M19 29h14" stroke="#f6c900" stroke-width="3" stroke-linecap="round"/>
-    </svg>
-  `
-}
-
-function stopSvg() {
-  return `
-    <svg xmlns="http://www.w3.org/2000/svg" width="36" height="42" viewBox="0 0 36 42">
-      <path d="M18 41s15-14.2 15-25A15 15 0 1 0 3 16c0 10.8 15 25 15 25Z" fill="#dc2626" stroke="#ffffff" stroke-width="3"/>
-      <circle cx="18" cy="16" r="6" fill="#ffffff"/>
-      <circle cx="18" cy="16" r="2.5" fill="#dc2626"/>
-    </svg>
-  `
 }

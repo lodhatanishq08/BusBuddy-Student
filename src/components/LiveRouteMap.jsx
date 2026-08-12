@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
-import { markerIcon } from './mapMarkers'
+import { markerOptions } from './mapMarkers'
 
 export function LiveRouteMap({ bus, targetStop, connected, trackingState }) {
   if (!googleMapsApiKey) {
@@ -137,7 +137,7 @@ function createMarker({ google, map, position, title, kind }) {
     map,
     position,
     title,
-    icon: markerIcon(kind, google),
+    ...markerOptions(kind, google),
     optimized: false,
   })
 }
