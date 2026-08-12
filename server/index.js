@@ -3,6 +3,8 @@ import dotenv from 'dotenv'
 import express from 'express'
 import helmet from 'helmet'
 import morgan from 'morgan'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { connectDatabase } from './src/config/db.js'
 import { authRequired, signToken } from './src/middleware/auth.js'
 import { Student } from './src/models/Student.js'
@@ -15,9 +17,35 @@ dotenv.config()
 const app = express()
 const port = process.env.PORT || 5050
 const usingMongo = await connectDatabase()
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const distPath = path.resolve(__dirname, '..', 'dist')
 
-app.use(helmet())
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }))
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        fontSrc: ["'self'", 'https:', 'data:'],
+        formAction: ["'self'"],
+        frameAncestors: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'https://maps.gstatic.com', 'https://maps.googleapis.com'],
+        objectSrc: ["'none'"],
+        scriptSrc: ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
+        scriptSrcAttr: ["'none'"],
+        styleSrc: ["'self'", 'https:', "'unsafe-inline'"],
+        connectSrc: [
+          "'self'",
+          'https://*.googleapis.com',
+          'https://*.firebaseio.com',
+          'wss://*.firebaseio.com',
+        ],
+        upgradeInsecureRequests: [],
+      },
+    },
+  }),
+)
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || true }))
 app.use(express.json({ limit: '1mb' }))
 app.use(morgan('dev'))
 
@@ -122,6 +150,12 @@ app.patch('/api/students/me/preferences', authRequired, async (req, res, next) =
   } catch (error) {
     next(error)
   }
+})
+
+app.use(express.static(distPath))
+
+app.get(/^(?!\/api).*/, (_req, res) => {
+  res.sendFile(path.join(distPath, 'index.html'))
 })
 
 app.use((error, _req, res, _next) => {
