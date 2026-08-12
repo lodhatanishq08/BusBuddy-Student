@@ -77,19 +77,21 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
 
     const google = window.google
     const map = mapRef.current
-    clearMapObjects(markersRef.current)
 
     if (targetStop?.lat && targetStop?.lng) {
-      markersRef.current.stop = createMarker({
+      upsertMarker(markersRef.current, 'stop', {
         google,
         map,
         position: { lat: targetStop.lat, lng: targetStop.lng },
         title: targetStop.name,
         kind: 'stop',
       })
+    } else {
+      detachMarker(markersRef.current.stop)
+      markersRef.current.stop = null
     }
 
-    markersRef.current.bus = createMarker({
+    upsertMarker(markersRef.current, 'bus', {
       google,
       map,
       position: { lat: bus.lat, lng: bus.lng },
@@ -121,6 +123,8 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
     }
   }, [bus.busId, bus.lat, bus.lng, targetStop])
 
+  useEffect(() => () => clearMapObjects(markersRef.current), [])
+
   if (mapError) {
     return (
       <div className="live-map google-map-error">
@@ -151,6 +155,16 @@ function createMarker({ google, map, position, title, kind }) {
   })
 }
 
+function upsertMarker(objects, key, options) {
+  if (!objects[key]) {
+    objects[key] = createMarker(options)
+    return
+  }
+
+  objects[key].setPosition(options.position)
+  objects[key].setTitle(options.title)
+}
+
 function clearMapObjects(objects) {
   objects.routeLine?.setMap(null)
   objects.routeStops.forEach((marker) => detachMarker(marker))
@@ -164,9 +178,12 @@ function clearMapObjects(objects) {
 
 function detachMarker(marker) {
   if (!marker) return
+  if (typeof marker.setMap === 'function') {
+    marker.setMap(null)
+    return
+  }
+
   if ('map' in marker) {
     marker.map = null
-  } else {
-    marker.setMap(null)
   }
 }

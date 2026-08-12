@@ -209,6 +209,10 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
 
 function detachMarker(marker) {
   if (!marker) return
+  if (typeof marker.setMap === 'function') {
+    marker.setMap(null)
+    return
+  }
+
   if ('map' in marker) marker.map = null
-  else marker.setMap(null)
 }
