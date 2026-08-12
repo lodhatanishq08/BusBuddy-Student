@@ -29,6 +29,7 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
   const canvasRef = useRef(null)
   const mapRef = useRef(null)
   const initialCenterRef = useRef(null)
+  const hasFitInitialBoundsRef = useRef(false)
   const markersRef = useRef({ bus: null, stop: null, routeStops: [], routeLine: null })
   const [mapError, setMapError] = useState('')
 
@@ -105,10 +106,18 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
       bounds.extend(point)
     })
     if (points.length > 1) {
-      map.fitBounds(bounds, 52)
+      if (!hasFitInitialBoundsRef.current) {
+        map.fitBounds(bounds, 52)
+        hasFitInitialBoundsRef.current = true
+      } else {
+        map.panTo(points[0])
+      }
     } else {
-      map.setCenter(points[0])
-      map.setZoom(15)
+      map.panTo(points[0])
+      if (!hasFitInitialBoundsRef.current) {
+        map.setZoom(Math.max(map.getZoom() || 15, 15))
+        hasFitInitialBoundsRef.current = true
+      }
     }
   }, [bus.busId, bus.lat, bus.lng, targetStop])
 

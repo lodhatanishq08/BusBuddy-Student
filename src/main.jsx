@@ -16,7 +16,17 @@ createRoot(document.getElementById('root')).render(
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js')
+    navigator.serviceWorker.register('/sw.js').then((registration) => {
+      registration.update()
+    })
+  })
+
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data?.type !== 'BUSBUDDY_SW_UPDATED') return
+    const reloadKey = `busbuddy.sw-reloaded.${event.data.cacheName}`
+    if (sessionStorage.getItem(reloadKey)) return
+    sessionStorage.setItem(reloadKey, 'true')
+    window.location.reload()
   })
 }
 

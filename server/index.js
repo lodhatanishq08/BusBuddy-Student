@@ -152,9 +152,23 @@ app.patch('/api/students/me/preferences', authRequired, async (req, res, next) =
   }
 })
 
-app.use(express.static(distPath))
+app.use(
+  express.static(distPath, {
+    setHeaders(res, servedPath) {
+      if (servedPath.endsWith('index.html') || servedPath.endsWith('sw.js') || servedPath.endsWith('manifest.webmanifest')) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
+        return
+      }
+
+      if (servedPath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+      }
+    },
+  }),
+)
 
 app.get(/^(?!\/api).*/, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
   res.sendFile(path.join(distPath, 'index.html'))
 })
 
