@@ -33,6 +33,8 @@ Use these exact bus IDs in MongoDB and Firebase:
 - `12`
 - `13`
 
+Student accounts are not tied to one bus for viewing. After login, every student can switch between all five buses. `student.busId` stores only the user's saved primary/default bus.
+
 ## Firebase Data Shape
 
 Default paths are configurable in `.env`:

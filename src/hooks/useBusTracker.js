@@ -11,17 +11,18 @@ const initialTrackingState = {
   message: 'Listening for the assigned bus location from Firebase.',
 }
 
-export function useBusTracker(student) {
-  const [bus, setBus] = useState(() => emptyBus(student?.busId))
+export function useBusTracker(student, selectedBusId) {
+  const activeBusId = selectedBusId || student?.busId
+  const [bus, setBus] = useState(() => emptyBus(activeBusId))
   const [route, setRoute] = useState(null)
   const [connected, setConnected] = useState(false)
   const [trackingState, setTrackingState] = useState(initialTrackingState)
   const [retryToken, setRetryToken] = useState(0)
 
   useEffect(() => {
-    if (!hasFirebaseConfig || !student?.busId) {
+    if (!hasFirebaseConfig || !activeBusId) {
       setConnected(false)
-      setBus(emptyBus(student?.busId))
+      setBus(emptyBus(activeBusId))
       setTrackingState(
         !hasFirebaseConfig
           ? {
@@ -33,8 +34,8 @@ export function useBusTracker(student) {
           : {
               code: 'no_bus_assigned',
               label: 'No bus',
-              title: 'No bus assigned',
-              message: 'This student profile does not have a bus number assigned.',
+              title: 'No bus selected',
+              message: 'Select a bus to start receiving its live location.',
             },
       )
       return undefined
@@ -42,12 +43,12 @@ export function useBusTracker(student) {
 
     let hasLocation = false
     setConnected(false)
-    setBus(emptyBus(student.busId))
+    setBus(emptyBus(activeBusId))
     setTrackingState({
       code: 'waiting',
       label: 'Waiting',
-      title: `Waiting for bus ${student.busId}`,
-      message: `Listening for live location at v2/live/${student.busId}.`,
+      title: `Waiting for bus ${activeBusId}`,
+      message: `Listening for live location at v2/live/${activeBusId}.`,
     })
 
     const noDataTimer = window.setTimeout(() => {
@@ -55,20 +56,20 @@ export function useBusTracker(student) {
       setTrackingState({
         code: 'no_location_data',
         label: 'No data',
-        title: `No live location for bus ${student.busId}`,
-        message: `Firebase has no usable live record for bus ${student.busId}. Start the route in the driver app and write to v2/live/${student.busId}.`,
+        title: `No live location for bus ${activeBusId}`,
+        message: `Firebase has no usable live record for bus ${activeBusId}. Start the route in the driver app and write to v2/live/${activeBusId}.`,
       })
     }, 2600)
 
-    const unsubscribe = subscribeToBus(student.busId, student.routeId, {
+    const unsubscribe = subscribeToBus(activeBusId, student?.routeId, {
       onLocation(location) {
-        const nextBus = normalizeLiveBus({ ...location, busId: student.busId })
+        const nextBus = normalizeLiveBus({ ...location, busId: activeBusId })
         if (!Number.isFinite(nextBus.lat) || !Number.isFinite(nextBus.lng)) {
           setConnected(false)
           setTrackingState({
             code: 'invalid_location_data',
             label: 'Invalid data',
-            title: `Invalid location data for bus ${student.busId}`,
+            title: `Invalid location data for bus ${activeBusId}`,
             message: 'The live Firebase record must contain numeric lat and lng fields.',
           })
           return
@@ -77,11 +78,11 @@ export function useBusTracker(student) {
         hasLocation = true
         window.clearTimeout(noDataTimer)
         setBus((current) => ({ ...current, ...nextBus }))
-        setTrackingState(stateForLiveBus(nextBus, location, student.busId))
+        setTrackingState(stateForLiveBus(nextBus, location, activeBusId))
         setConnected(isBusLive(nextBus, location))
       },
       onBus(nextBus) {
-        setBus((current) => ({ ...current, busId: nextBus.busId || student.busId, routeId: nextBus.routeId || current.routeId, status: nextBus.status || current.status }))
+        setBus((current) => ({ ...current, busId: nextBus.busId || activeBusId, routeId: nextBus.routeId || current.routeId, status: nextBus.status || current.status }))
       },
       onRoute(nextRoute) {
         setRoute(normalizeFirebaseRoute(nextRoute))
@@ -102,7 +103,7 @@ export function useBusTracker(student) {
       window.clearTimeout(noDataTimer)
       unsubscribe()
     }
-  }, [student?.busId, student?.routeId, retryToken])
+  }, [activeBusId, student?.routeId, retryToken])
 
   const eta = useMemo(() => calculateEtaMinutes(bus, student), [bus, student])
 

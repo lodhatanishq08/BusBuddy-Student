@@ -1,10 +1,10 @@
-export function createOverlayMarker({ google, map, position, title, kind }) {
+export function createOverlayMarker({ google, map, position, title, kind, label }) {
   const markerNode = document.createElement('div')
   markerNode.className = kind === 'bus' ? 'google-overlay-marker bus-overlay-marker' : 'google-overlay-marker stop-overlay-marker'
   markerNode.title = title
   markerNode.setAttribute('role', 'img')
   markerNode.setAttribute('aria-label', title)
-  markerNode.textContent = kind === 'bus' ? 'BUS' : ''
+  markerNode.textContent = kind === 'bus' ? label || 'BUS' : ''
 
   if (kind === 'stop') {
     markerNode.appendChild(document.createElement('span'))
@@ -42,6 +42,10 @@ export function createOverlayMarker({ google, map, position, title, kind }) {
     setTitle(nextTitle) {
       this.node.title = nextTitle
       this.node.setAttribute('aria-label', nextTitle)
+    }
+
+    setLabel(nextLabel) {
+      if (kind === 'bus') this.node.textContent = nextLabel
     }
   }
 

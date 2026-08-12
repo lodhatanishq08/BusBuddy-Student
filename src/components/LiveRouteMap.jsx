@@ -99,6 +99,7 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
       position: { lat: bus.lat, lng: bus.lng },
       title: `Live ${bus.busId}`,
       kind: 'bus',
+      label: String(bus.busId || ''),
     })
 
     const busPoint = { lat: bus.lat, lng: bus.lng }
@@ -131,13 +132,14 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
   )
 }
 
-function createMarker({ google, map, position, title, kind }) {
+function createMarker({ google, map, position, title, kind, label }) {
   return createOverlayMarker({
     google,
     map,
     position,
     title,
     kind,
+    label,
   })
 }
 
@@ -149,6 +151,7 @@ function upsertMarker(objects, key, options) {
 
   objects[key].setPosition(options.position)
   objects[key].setTitle(options.title)
+  objects[key].setLabel?.(options.label)
 }
 
 function clearMapObjects(objects) {

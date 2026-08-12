@@ -7,17 +7,15 @@ import { User } from '../server/src/models/User.js'
 dotenv.config()
 
 const liveUsers = [
-  '9',
-  '10',
-  '11',
-  '12',
-  '13',
-].map((busId) => ({
-  name: `Bus ${busId} Tracker Student`,
-  email: `tracker.bus${busId}@busbuddy.local`,
+  {
+    name: 'BusBuddy Test Student',
+    email: 'student@busbuddy.local',
+    studentCode: 'STU-LIVE-001',
+    busId: '9',
+  },
+].map((student) => ({
+  ...student,
   password: 'Student@12345',
-  studentCode: `STU-BUS-${busId}`,
-  busId,
   routeId: 'ROUTE-CURRENT',
   pinnedStopId: 'custom',
 }))

@@ -42,9 +42,10 @@ if (savedSession?.token) {
 function App() {
   const [session, setSession] = useState(savedSession)
   const [student, setStudent] = useState(savedSession?.student ?? null)
+  const [selectedBusId, setSelectedBusId] = useState(savedSession?.student?.busId || '9')
   const [activeView, setActiveView] = useState('dashboard')
   const [authMode, setAuthMode] = useState('login')
-  const tracker = useBusTracker(student)
+  const tracker = useBusTracker(student, selectedBusId)
 
   const bus = tracker.bus
   const eta = tracker.eta
@@ -77,6 +78,7 @@ function App() {
     const authRequest = authMode === 'login' ? loginStudent : registerStudent
     const nextSession = await authRequest(form)
     persistSession(nextSession)
+    setSelectedBusId(nextSession.student?.busId || '9')
   }
 
   const handleSaveStudent = async (updates) => {
@@ -90,11 +92,16 @@ function App() {
     }
   }
 
+  const handleSetPrimaryBus = async (busId) => {
+    await handleSaveStudent({ busId })
+  }
+
   const handleLogout = () => {
     localStorage.removeItem('busbuddy.session')
     setAuthToken(null)
     setSession(null)
     setStudent(null)
+    setSelectedBusId('9')
     setActiveView('dashboard')
   }
 
@@ -125,6 +132,10 @@ function App() {
           targetStop={targetStop}
           connected={tracker.connected}
           trackingState={tracker.trackingState}
+          selectedBusId={selectedBusId}
+          primaryBusId={student.busId}
+          onBusChange={setSelectedBusId}
+          onSetPrimaryBus={handleSetPrimaryBus}
           onTrack={() => setActiveView('track')}
         />
       )}
@@ -136,6 +147,10 @@ function App() {
           targetStop={targetStop}
           connected={tracker.connected}
           trackingState={tracker.trackingState}
+          selectedBusId={selectedBusId}
+          primaryBusId={student.busId}
+          onBusChange={setSelectedBusId}
+          onSetPrimaryBus={handleSetPrimaryBus}
           onRefresh={tracker.refresh}
         />
       )}
@@ -253,7 +268,7 @@ function AuthScreen({ authMode, onAuthModeChange, onSubmit }) {
               />
             </label>
             <label>
-              Bus
+              Primary bus
               <select name="busId" value={form.busId} onChange={updateField}>
                 {busNumbers.map((busNumber) => (
                   <option key={busNumber} value={busNumber}>
@@ -293,9 +308,28 @@ function Header({ student, connected, trackingState, onLogout }) {
   )
 }
 
-function Dashboard({ student, bus, eta, targetStop, connected, trackingState, onTrack }) {
+function Dashboard({
+  student,
+  bus,
+  eta,
+  targetStop,
+  connected,
+  trackingState,
+  selectedBusId,
+  primaryBusId,
+  onBusChange,
+  onSetPrimaryBus,
+  onTrack,
+}) {
   return (
     <section className="screen dashboard-screen">
+      <BusSwitcher
+        selectedBusId={selectedBusId}
+        primaryBusId={primaryBusId}
+        onBusChange={onBusChange}
+        onSetPrimaryBus={onSetPrimaryBus}
+      />
+
       <article className="glance-panel">
         <div className="glance-copy">
           <span>{bus.statusLabel}</span>
@@ -312,7 +346,8 @@ function Dashboard({ student, bus, eta, targetStop, connected, trackingState, on
       </article>
 
       <section className="metric-grid">
-        <Metric icon={<BusFront size={20} />} label="Assigned bus" value={student.busId} />
+        <Metric icon={<BusFront size={20} />} label="Selected bus" value={selectedBusId} />
+        <Metric icon={<MapPin size={20} />} label="Primary bus" value={student.busId} />
         <Metric icon={<Clock3 size={20} />} label="Updated" value={bus.updatedAgo} />
         <Metric icon={<Navigation size={20} />} label="Speed" value={`${Math.round(bus.speedKmh)} km/h`} />
         <Metric icon={connected ? <Wifi size={20} /> : <WifiOff size={20} />} label="Signal" value={trackingState.label} />
@@ -322,12 +357,30 @@ function Dashboard({ student, bus, eta, targetStop, connected, trackingState, on
   )
 }
 
-function TrackView({ bus, eta, targetStop, connected, trackingState, onRefresh }) {
+function TrackView({
+  bus,
+  eta,
+  targetStop,
+  connected,
+  trackingState,
+  selectedBusId,
+  primaryBusId,
+  onBusChange,
+  onSetPrimaryBus,
+  onRefresh,
+}) {
   const hasBusLocation = Number.isFinite(bus.lat) && Number.isFinite(bus.lng)
   const mapsUrl = hasBusLocation ? `https://www.google.com/maps/search/?api=1&query=${bus.lat},${bus.lng}` : '#'
 
   return (
     <section className="screen track-screen">
+      <BusSwitcher
+        selectedBusId={selectedBusId}
+        primaryBusId={primaryBusId}
+        onBusChange={onBusChange}
+        onSetPrimaryBus={onSetPrimaryBus}
+      />
+
       <button className="icon-button dark map-refresh" type="button" aria-label="Refresh location" onClick={onRefresh}>
         <RefreshCw size={19} />
       </button>
@@ -361,6 +414,29 @@ function TrackView({ bus, eta, targetStop, connected, trackingState, onRefresh }
         </div>
       </article>
     </section>
+  )
+}
+
+function BusSwitcher({ selectedBusId, primaryBusId, onBusChange, onSetPrimaryBus }) {
+  const isPrimary = selectedBusId === primaryBusId
+
+  return (
+    <article className="bus-switcher" aria-label="Bus selector">
+      <div>
+        <span>TRACKING BUS</span>
+        <strong>Bus {selectedBusId}</strong>
+      </div>
+      <select value={selectedBusId} onChange={(event) => onBusChange(event.target.value)} aria-label="Select bus to track">
+        {busNumbers.map((busNumber) => (
+          <option key={busNumber} value={busNumber}>
+            Bus {busNumber}
+          </option>
+        ))}
+      </select>
+      <button className="outline-button compact" type="button" disabled={isPrimary} onClick={() => onSetPrimaryBus(selectedBusId)}>
+        {isPrimary ? 'Primary' : 'Set primary'}
+      </button>
+    </article>
   )
 }
 

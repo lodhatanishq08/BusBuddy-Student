@@ -18,6 +18,7 @@ export const loginSchema = z.object({
 })
 
 export const preferenceSchema = z.object({
+  busId: busIdSchema.optional(),
   pinnedStopId: z.string().trim().optional(),
   stopAlias: z.string().trim().max(50).optional(),
   customPin: z
