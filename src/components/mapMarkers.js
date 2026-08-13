@@ -4,9 +4,10 @@ export function createOverlayMarker({ google, map, position, title, kind, label 
   markerNode.title = title
   markerNode.setAttribute('role', 'img')
   markerNode.setAttribute('aria-label', title)
-  markerNode.textContent = kind === 'bus' ? label || 'BUS' : ''
 
-  if (kind === 'stop') {
+  if (kind === 'bus') {
+    markerNode.appendChild(createBusBadge(label))
+  } else {
     markerNode.appendChild(document.createElement('span'))
   }
 
@@ -26,7 +27,7 @@ export function createOverlayMarker({ google, map, position, title, kind, label 
       if (!projection) return
       const point = projection.fromLatLngToDivPixel(new google.maps.LatLng(this.position.lat, this.position.lng))
       if (!point) return
-      const anchor = kind === 'stop' ? 'translate(-50%, -100%) rotate(-45deg)' : 'translate(-50%, -50%)'
+      const anchor = kind === 'stop' ? 'translate(-50%, -100%) rotate(-45deg)' : 'translate(-50%, -100%)'
       this.node.style.transform = `translate(${Math.round(point.x)}px, ${Math.round(point.y)}px) ${anchor}`
     }
 
@@ -45,11 +46,39 @@ export function createOverlayMarker({ google, map, position, title, kind, label 
     }
 
     setLabel(nextLabel) {
-      if (kind === 'bus') this.node.textContent = nextLabel
+      if (kind !== 'bus') return
+      const labelNode = this.node.querySelector('.bus-marker-plate')
+      if (labelNode) labelNode.textContent = busLabel(nextLabel)
     }
   }
 
   const marker = new OverlayMarker()
   marker.setMap(map)
   return marker
+}
+
+function createBusBadge(label) {
+  const fragment = document.createDocumentFragment()
+
+  const inner = document.createElement('div')
+  inner.className = 'bus-marker-inner'
+
+  const bus = document.createElement('div')
+  bus.className = 'bus-marker-symbol'
+  bus.appendChild(document.createElement('span'))
+  bus.appendChild(document.createElement('span'))
+  inner.appendChild(bus)
+
+  const plate = document.createElement('div')
+  plate.className = 'bus-marker-plate'
+  plate.textContent = busLabel(label)
+
+  fragment.appendChild(inner)
+  fragment.appendChild(plate)
+
+  return fragment
+}
+
+function busLabel(label) {
+  return `BUS ${label || ''}`.trim()
 }

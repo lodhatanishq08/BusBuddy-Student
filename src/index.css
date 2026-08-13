@@ -913,15 +913,120 @@ select:focus {
 }
 
 .bus-overlay-marker {
-  width: 44px;
-  height: 44px;
-  border: 3px solid var(--ink);
-  border-radius: 50%;
-  background: var(--brand);
+  width: 78px;
+  height: 92px;
+  background: transparent;
   color: var(--ink);
-  font-size: 16px;
+  filter: drop-shadow(0 9px 12px rgba(8, 8, 8, 0.26));
+}
+
+.bus-overlay-marker::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 0;
+  width: 62px;
+  height: 62px;
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, #f8fafc 0 42%, transparent 43%),
+    var(--danger);
+  z-index: 0;
+}
+
+.bus-overlay-marker::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 7px;
+  width: 26px;
+  height: 26px;
+  border-right: 5px solid var(--ink);
+  border-bottom: 5px solid var(--ink);
+  background: var(--danger);
+  transform: translateX(-50%) rotate(45deg);
+  z-index: 0;
+}
+
+.bus-marker-inner {
+  position: absolute;
+  left: 20px;
+  top: 13px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.92);
+  z-index: 1;
+}
+
+.bus-marker-symbol {
+  position: relative;
+  width: 32px;
+  height: 31px;
+  border: 4px solid var(--ink);
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, #dff6ff 0 44%, var(--ink) 45% 55%, #dff6ff 56% 100%) 50% 8px / 23px 9px no-repeat,
+    linear-gradient(#f6c900 0 36%, var(--ink) 37% 49%, #f6c900 50% 100%);
+  box-shadow: inset -5px -5px 0 rgba(255, 147, 44, 0.45);
+}
+
+.bus-marker-symbol::before,
+.bus-marker-symbol::after {
+  content: "";
+  position: absolute;
+  bottom: -8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.bus-marker-symbol::before {
+  left: 3px;
+}
+
+.bus-marker-symbol::after {
+  right: 3px;
+}
+
+.bus-marker-symbol span {
+  position: absolute;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border: 2px solid var(--ink);
+  background: #111827;
+}
+
+.bus-marker-symbol span:first-child {
+  left: 6px;
+}
+
+.bus-marker-symbol span:last-child {
+  right: 6px;
+}
+
+.bus-marker-plate {
+  position: absolute;
+  left: 8px;
+  top: 52px;
+  min-width: 62px;
+  min-height: 23px;
+  display: grid;
+  place-items: center;
+  border: 5px solid var(--ink);
+  border-radius: 7px;
+  padding: 0 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
   font-weight: 1000;
-  box-shadow: 0 8px 18px rgba(8, 8, 8, 0.24), 0 0 0 3px rgba(255, 255, 255, 0.96);
+  line-height: 1;
+  z-index: 2;
 }
 
 .stop-overlay-marker {
