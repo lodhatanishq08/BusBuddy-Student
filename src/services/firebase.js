@@ -37,17 +37,22 @@ export function subscribeToBus(busId, routeId, handlers) {
     return () => {}
   }
 
-  const values = { busId, routeId: routeId || '' }
+  const values = { busId, busKey: `bus_${busId}`, routeId: routeId || '' }
   const locationPaths = uniquePaths([
+    pathFromTemplate('liveLocations/{busKey}', values),
+    pathFromTemplate('liveLocations/{busId}', values),
     pathFromTemplate(import.meta.env.VITE_FIREBASE_LOCATION_PATH_TEMPLATE || 'v2/live/{busId}', values),
     pathFromTemplate('v2/live/{busId}', values),
     pathFromTemplate('buses/{busId}/location', values),
     pathFromTemplate('live/{busId}', values),
   ])
-  const busPath = pathFromTemplate(
-    import.meta.env.VITE_FIREBASE_BUS_PATH_TEMPLATE || 'v2/buses/{busId}',
-    values,
-  )
+  const busPaths = uniquePaths([
+    pathFromTemplate(import.meta.env.VITE_FIREBASE_BUS_PATH_TEMPLATE || 'v2/buses/{busId}', values),
+    pathFromTemplate('buses/{busKey}', values),
+    pathFromTemplate('buses/{busId}', values),
+    pathFromTemplate('activeTrips/{busKey}', values),
+    pathFromTemplate('activeTrips/{busId}', values),
+  ])
   const routePath = pathFromTemplate(
     import.meta.env.VITE_FIREBASE_ROUTE_PATH_TEMPLATE || 'v2/routes/{routeId}',
     values,
@@ -67,15 +72,17 @@ export function subscribeToBus(busId, routeId, handlers) {
     ),
   )
 
-  unsubscribers.push(
-    onValue(
-      ref(database, busPath),
-      (snapshot) => {
-        if (snapshot.exists()) handlers.onBus(snapshot.val())
-      },
-      (error) => handlers.onError?.(error),
-    ),
-  )
+  busPaths.forEach((busPath) => {
+    unsubscribers.push(
+      onValue(
+        ref(database, busPath),
+        (snapshot) => {
+          if (snapshot.exists()) handlers.onBus(snapshot.val())
+        },
+        (error) => handlers.onError?.(error),
+      ),
+    )
+  })
 
   if (routeId) {
     unsubscribers.push(

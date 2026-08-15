@@ -82,7 +82,12 @@ export function useBusTracker(student, selectedBusId) {
         setConnected(isBusLive(nextBus, location))
       },
       onBus(nextBus) {
-        setBus((current) => ({ ...current, busId: nextBus.busId || activeBusId, routeId: nextBus.routeId || current.routeId, status: nextBus.status || current.status }))
+        setBus((current) => ({
+          ...current,
+          busId: normalizeDisplayBusId(nextBus.busNumber || nextBus.busId || activeBusId),
+          routeId: nextBus.routeId || current.routeId,
+          status: mergeMetadataStatus(current.status, nextBus.status),
+        }))
       },
       onRoute(nextRoute) {
         setRoute(normalizeFirebaseRoute(nextRoute))
@@ -168,8 +173,23 @@ function stateForLiveBus(bus, rawLocation, busId) {
 function labelForStatus(status) {
   if (status === 'PAUSED') return 'BUS PAUSED'
   if (status === 'COMPLETED') return 'TRIP ENDED'
+  if (status === 'ACTIVE') return 'EN ROUTE'
   if (status === 'EN_ROUTE') return 'EN ROUTE'
   if (status === 'NO_DATA') return 'NO LIVE DATA'
   if (status === 'OFFLINE') return 'DRIVER OFFLINE'
   return 'WAITING FOR DRIVER'
+}
+
+function mergeMetadataStatus(currentStatus, nextStatus) {
+  const normalized = String(nextStatus || '').toUpperCase()
+  if (!normalized) return currentStatus
+  if (normalized === 'ACTIVE' || normalized === 'ENROUTE') return 'EN_ROUTE'
+  if (normalized === 'PAUSED' || normalized === 'COMPLETED' || normalized === 'ENDED' || normalized === 'OFFLINE') {
+    return normalized === 'ENDED' ? 'COMPLETED' : normalized
+  }
+  return currentStatus === 'NO_DATA' ? normalized : currentStatus
+}
+
+function normalizeDisplayBusId(busId) {
+  return String(busId || '').replace(/^bus[_-]/i, '')
 }

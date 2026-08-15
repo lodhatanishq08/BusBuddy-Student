@@ -23,27 +23,31 @@ export function getArrivalWindow(eta) {
 }
 
 export function normalizeLiveBus(rawBus) {
-  const rawSpeed = Number(rawBus.speedKmh ?? rawBus.speed ?? 0)
+  const rawSpeed = Number(rawBus.speedKmh ?? rawBus.speedMetersPerSecond ?? rawBus.speed ?? 0)
   const speedKmh = rawBus.speedKmh ? rawSpeed : rawSpeed * 3.6
 
   return {
-    busId: rawBus.busId || rawBus.id || '',
+    busId: normalizeBusId(rawBus.busId || rawBus.busNumber || rawBus.id || ''),
     routeId: rawBus.routeId,
     lat: Number(rawBus.lat ?? rawBus.latitude),
     lng: Number(rawBus.lng ?? rawBus.longitude),
     speedKmh: Number.isFinite(speedKmh) ? speedKmh : 0,
     status: normalizeStatus(rawBus.status),
-    updatedAt: Number(rawBus.updatedAt ?? rawBus.timestamp ?? Date.now()),
+    updatedAt: Number(rawBus.updatedAt ?? rawBus.uploadedAt ?? rawBus.capturedAt ?? rawBus.lastHeartbeatAt ?? rawBus.timestamp ?? Date.now()),
   }
 }
 
 function normalizeStatus(status) {
   if (!status) return 'EN_ROUTE'
   const normalized = String(status).toUpperCase()
-  if (normalized === 'EN_ROUTE' || normalized === 'ENROUTE') return 'EN_ROUTE'
+  if (normalized === 'EN_ROUTE' || normalized === 'ENROUTE' || normalized === 'ACTIVE') return 'EN_ROUTE'
   if (normalized === 'PAUSED') return 'PAUSED'
   if (normalized === 'COMPLETED' || normalized === 'ENDED') return 'COMPLETED'
   return normalized
+}
+
+function normalizeBusId(busId) {
+  return String(busId).replace(/^bus[_-]/i, '')
 }
 
 export function normalizeFirebaseRoute(rawRoute) {
