@@ -6,7 +6,8 @@ Mobile-first React PWA for students to track their assigned college bus in realt
 
 - React + Vite frontend
 - Node + Express API
-- MongoDB + Mongoose for student auth and preferences
+- Firebase Authentication for student sign-in
+- MongoDB + Mongoose for student profiles, primary bus, and marked-location preferences
 - Firebase Realtime Database for live driver bus location
 - Google Maps JavaScript API for the live tracking map
 - Installable PWA manifest and service worker
@@ -22,6 +23,8 @@ npm run dev
 The React app runs at `http://localhost:5173` and the API runs at `http://localhost:5050`.
 
 The student app does not show mock bus data. If MongoDB, Firebase, the driver app, or the network is unavailable, the UI shows a specific error state.
+
+Authentication is shared with the driver-side Firebase project. The Express API verifies Firebase ID tokens and then reads/writes the student's MongoDB profile.
 
 ## Bus IDs
 

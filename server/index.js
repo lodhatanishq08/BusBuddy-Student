@@ -53,6 +53,69 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, database: usingMongo ? 'mongodb' : 'memory' })
 })
 
+app.post('/api/auth/firebase', authRequired, async (req, res, next) => {
+  try {
+    if (!usingMongo) {
+      return res.status(503).json({ message: 'MongoDB is required for Firebase student profiles.' })
+    }
+
+    if (!req.user.firebase || !req.user.email) {
+      return res.status(401).json({ message: 'A valid Firebase Auth email session is required.' })
+    }
+
+    const email = req.user.email.toLowerCase()
+    const displayName = req.body.name || req.user.name || email.split('@')[0]
+
+    const user = await User.findOneAndUpdate(
+      { $or: [{ firebaseUid: req.user.sub }, { email }] },
+      {
+        $set: {
+          firebaseUid: req.user.sub,
+          name: displayName,
+          email,
+          role: 'student',
+        },
+        $setOnInsert: {
+          passwordHash: `firebase:${req.user.sub}`,
+        },
+      },
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true },
+    )
+
+    let student = await Student.findOne({ userId: user._id })
+
+    if (!student) {
+      student = await Student.create({
+        userId: user._id,
+        name: displayName,
+        email,
+        studentCode: req.body.studentCode || '',
+        busId: req.body.busId || '9',
+        routeId: req.body.routeId || 'ROUTE-CURRENT',
+        pinnedStopId: req.body.pinnedStopId || 'custom',
+      })
+    } else {
+      const profileUpdates = {
+        name: displayName,
+        email,
+      }
+
+      if (req.body.studentCode) profileUpdates.studentCode = req.body.studentCode
+      if (req.body.busId) profileUpdates.busId = req.body.busId
+
+      student = await Student.findOneAndUpdate(
+        { _id: student._id },
+        { $set: profileUpdates },
+        { returnDocument: 'after', runValidators: true },
+      )
+    }
+
+    res.json({ student: student.toClient() })
+  } catch (error) {
+    next(error)
+  }
+})
+
 app.post('/api/auth/register', async (req, res, next) => {
   try {
     const payload = registerSchema.parse(req.body)
@@ -122,7 +185,7 @@ app.get('/api/students/me', authRequired, async (req, res, next) => {
       return res.json({ student: memoryStore.findStudentByUserId(req.user.sub) })
     }
 
-    const student = await Student.findOne({ userId: req.user.sub })
+    const student = await findStudentForRequest(req.user)
     if (!student) return res.status(404).json({ message: 'Student profile not found.' })
     res.json({ student: student.toClient() })
   } catch (error) {
@@ -139,8 +202,11 @@ app.patch('/api/students/me/preferences', authRequired, async (req, res, next) =
       return res.json({ student })
     }
 
+    const currentStudent = await findStudentForRequest(req.user)
+    if (!currentStudent) return res.status(404).json({ message: 'Student profile not found.' })
+
     const student = await Student.findOneAndUpdate(
-      { userId: req.user.sub },
+      { _id: currentStudent._id },
       { $set: payload },
       { new: true, runValidators: true },
     )
@@ -184,3 +250,16 @@ app.use((error, _req, res, _next) => {
 app.listen(port, () => {
   console.log(`BusBuddy Student API listening on http://localhost:${port}`)
 })
+
+async function findStudentForRequest(user) {
+  if (user.firebase) {
+    const profileUser = await User.findOne({
+      $or: [{ firebaseUid: user.sub }, { email: user.email }],
+    })
+
+    if (!profileUser) return null
+    return Student.findOne({ userId: profileUser._id })
+  }
+
+  return Student.findOne({ userId: user.sub })
+}

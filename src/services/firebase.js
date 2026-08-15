@@ -88,4 +88,4 @@ export function subscribeToBus(busId, routeId, handlers) {
   return () => unsubscribers.forEach((unsubscribe) => unsubscribe())
 }
 
-export { hasFirebaseConfig }
+export { firebaseApp, hasFirebaseConfig }

@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { registerStudentWithFirebase, signInStudentWithFirebase } from './firebaseAuth'
 
 const api = axios.create({
   baseURL: '/api',
@@ -14,25 +15,27 @@ export function setAuthToken(token) {
 }
 
 export async function loginStudent(form) {
-  const { data } = await api.post('/auth/login', {
-    email: form.email,
-    password: form.password,
-  })
-  return data
+  const firebaseSession = await signInStudentWithFirebase(form)
+  return completeFirebaseSession(firebaseSession.token, {})
 }
 
 export async function registerStudent(form) {
-  const { data } = await api.post('/auth/register', {
+  const firebaseSession = await registerStudentWithFirebase(form)
+  return completeFirebaseSession(firebaseSession.token, {
     name: form.name,
-    email: form.email,
-    password: form.password,
     studentCode: form.studentCode,
     busId: form.busId,
   })
-  return data
 }
 
 export async function saveStudentPreferences(updates) {
   const { data } = await api.patch('/students/me/preferences', updates)
   return data
+}
+
+async function completeFirebaseSession(token, profile) {
+  const { data } = await api.post('/auth/firebase', profile, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  return { ...data, token }
 }

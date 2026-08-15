@@ -16,6 +16,7 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { loginStudent, registerStudent, saveStudentPreferences, setAuthToken } from './services/api'
+import { signOutStudentFromFirebase } from './services/firebaseAuth'
 import { formatEtaLabel, getArrivalWindow } from './utils/eta'
 import { useBusTracker } from './hooks/useBusTracker'
 const LiveRouteMap = lazy(() =>
@@ -96,7 +97,8 @@ function App() {
     await handleSaveStudent({ busId })
   }
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await signOutStudentFromFirebase()
     localStorage.removeItem('busbuddy.session')
     setAuthToken(null)
     setSession(null)
