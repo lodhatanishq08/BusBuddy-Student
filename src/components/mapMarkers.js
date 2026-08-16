@@ -16,10 +16,14 @@ export function createOverlayMarker({ google, map, position, title, kind, label 
       super()
       this.position = position
       this.node = markerNode
+      this.zoomListener = null
     }
 
     onAdd() {
       this.getPanes().overlayMouseTarget.appendChild(this.node)
+      if (kind === 'bus') {
+        this.zoomListener = this.getMap()?.addListener('zoom_changed', () => this.draw())
+      }
     }
 
     draw() {
@@ -27,11 +31,13 @@ export function createOverlayMarker({ google, map, position, title, kind, label 
       if (!projection) return
       const point = projection.fromLatLngToDivPixel(new google.maps.LatLng(this.position.lat, this.position.lng))
       if (!point) return
-      const anchor = kind === 'stop' ? 'translate(-50%, -100%) rotate(-45deg)' : 'translate(-50%, -100%)'
+      const anchor = kind === 'stop' ? 'translate(-50%, -100%) rotate(-45deg)' : `translate(-50%, -100%) scale(${markerScale(this.getMap()?.getZoom())})`
       this.node.style.transform = `translate(${Math.round(point.x)}px, ${Math.round(point.y)}px) ${anchor}`
     }
 
     onRemove() {
+      this.zoomListener?.remove()
+      this.zoomListener = null
       this.node.remove()
     }
 
@@ -81,4 +87,13 @@ function createBusBadge(label) {
 
 function busLabel(label) {
   return `BUS ${label || ''}`.trim()
+}
+
+function markerScale(zoom) {
+  if (!Number.isFinite(zoom)) return 1
+  if (zoom >= 17) return 1
+  if (zoom >= 16) return 0.94
+  if (zoom >= 15) return 0.88
+  if (zoom >= 14) return 0.82
+  return 0.76
 }
