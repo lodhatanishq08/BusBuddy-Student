@@ -1180,6 +1180,45 @@ select:focus {
   box-shadow: 0 0 0 6px rgba(246, 201, 0, 0.18);
 }
 
+.app-update-toast {
+  position: fixed;
+  right: 14px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  left: 14px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 420px;
+  margin: 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 14px;
+  padding: 12px 12px 12px 14px;
+  background: rgba(8, 8, 8, 0.88);
+  color: var(--surface);
+  box-shadow: var(--shadow-strong);
+}
+
+.app-update-toast span {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.app-update-toast button {
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 13px;
+  background: var(--brand);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 1000;
+}
+
+.app-update-toast button:disabled {
+  opacity: 0.74;
+}
+
 .arrival-card {
   display: grid;
   grid-template-columns: 1fr auto;

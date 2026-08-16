@@ -15,19 +15,59 @@ createRoot(document.getElementById('root')).render(
 )
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  let updatePromptShown = false
+  let refreshingForUpdate = false
+
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').then((registration) => {
       registration.update()
+      watchForServiceWorkerUpdate(registration)
     })
   })
 
-  navigator.serviceWorker.addEventListener('message', (event) => {
-    if (event.data?.type !== 'BUSBUDDY_SW_UPDATED') return
-    const reloadKey = `busbuddy.sw-reloaded.${event.data.cacheName}`
-    if (sessionStorage.getItem(reloadKey)) return
-    sessionStorage.setItem(reloadKey, 'true')
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!refreshingForUpdate) return
     window.location.reload()
   })
+
+  function watchForServiceWorkerUpdate(registration) {
+    if (registration.waiting) {
+      showUpdatePrompt(registration.waiting)
+    }
+
+    registration.addEventListener('updatefound', () => {
+      const newWorker = registration.installing
+      if (!newWorker) return
+
+      newWorker.addEventListener('statechange', () => {
+        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+          showUpdatePrompt(newWorker)
+        }
+      })
+    })
+  }
+
+  function showUpdatePrompt(waitingWorker) {
+    if (updatePromptShown) return
+    updatePromptShown = true
+
+    const prompt = document.createElement('div')
+    prompt.className = 'app-update-toast'
+    prompt.setAttribute('role', 'status')
+    prompt.innerHTML = `
+      <span>New version available</span>
+      <button type="button">Update</button>
+    `
+
+    prompt.querySelector('button').addEventListener('click', () => {
+      refreshingForUpdate = true
+      waitingWorker.postMessage({ type: 'SKIP_WAITING' })
+      prompt.querySelector('button').disabled = true
+      prompt.querySelector('button').textContent = 'Updating...'
+    })
+
+    document.body.appendChild(prompt)
+  }
 }
 
 if ('serviceWorker' in navigator && import.meta.env.DEV) {
