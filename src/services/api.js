@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { registerStudentWithFirebase, signInStudentWithFirebase } from './firebaseAuth'
+import { getCurrentFirebaseIdToken, registerStudentWithFirebase, signInStudentWithFirebase } from './firebaseAuth'
 
 const api = axios.create({
   baseURL: '/api',
@@ -14,6 +14,14 @@ export function setAuthToken(token) {
   }
 }
 
+api.interceptors.request.use(async (config) => {
+  const firebaseToken = await getCurrentFirebaseIdToken()
+  if (firebaseToken) {
+    config.headers.Authorization = `Bearer ${firebaseToken}`
+  }
+  return config
+})
+
 export async function loginStudent(form) {
   const firebaseSession = await signInStudentWithFirebase(form)
   return completeFirebaseSession(firebaseSession.token, {})
@@ -26,6 +34,11 @@ export async function registerStudent(form) {
     studentCode: form.studentCode,
     busId: form.busId,
   })
+}
+
+export async function resumeStudentSession(firebaseUser) {
+  const token = await firebaseUser.getIdToken()
+  return completeFirebaseSession(token, {})
 }
 
 export async function saveStudentPreferences(updates) {
