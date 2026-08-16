@@ -3,6 +3,14 @@ import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles }
 import { createOverlayMarker } from './mapMarkers'
 
 const defaultTrackingZoom = 17
+const routeRefreshMs = 30 * 1000
+const routeMoveThresholdMeters = 120
+const fallbackDestination = {
+  id: 'college',
+  name: import.meta.env.VITE_COLLEGE_DESTINATION_NAME || 'College destination',
+  lat: Number(import.meta.env.VITE_COLLEGE_DESTINATION_LAT),
+  lng: Number(import.meta.env.VITE_COLLEGE_DESTINATION_LNG),
+}
 
 export function LiveRouteMap({ bus, targetStop, connected, trackingState }) {
   if (!googleMapsApiKey) {
@@ -33,13 +41,31 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
   const initialCenterRef = useRef(null)
   const hasFitInitialBoundsRef = useRef(false)
   const markersRef = useRef({ bus: null, stop: null, routeStops: [], routeLine: null })
+  const directionsRef = useRef({ service: null, renderer: null, lastRequest: null, requestId: 0 })
+  const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState('')
+  const [routeInfo, setRouteInfo] = useState(null)
+  const [routeError, setRouteError] = useState('')
+  const busId = bus?.busId
+  const busLat = bus?.lat
+  const busLng = bus?.lng
+
+  const routeDestination = useMemo(() => {
+    if (hasCoordinates(targetStop)) return targetStop
+    if (hasCoordinates(fallbackDestination)) return fallbackDestination
+    return null
+  }, [targetStop])
+
+  const busPoint = useMemo(() => {
+    if (!Number.isFinite(busLat) || !Number.isFinite(busLng)) return null
+    return { lat: busLat, lng: busLng }
+  }, [busLat, busLng])
 
   const center = useMemo(() => {
-    if (bus?.lat && bus?.lng) return { lat: bus.lat, lng: bus.lng }
-    if (targetStop?.lat && targetStop?.lng) return { lat: targetStop.lat, lng: targetStop.lng }
+    if (busPoint) return busPoint
+    if (routeDestination?.lat && routeDestination?.lng) return { lat: routeDestination.lat, lng: routeDestination.lng }
     return { lat: 24.5712, lng: 73.6915 }
-  }, [bus?.lat, bus?.lng, targetStop?.lat, targetStop?.lng])
+  }, [busPoint, routeDestination?.lat, routeDestination?.lng])
 
   if (!initialCenterRef.current) {
     initialCenterRef.current = center
@@ -50,7 +76,7 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
 
     async function initMap() {
       try {
-        const { maps } = await loadGoogleMapsLibraries('maps', 'marker')
+        const { maps } = await loadGoogleMapsLibraries('maps', 'marker', 'routes')
         if (cancelled || !canvasRef.current) return
 
         mapRef.current = new maps.Map(canvasRef.current, {
@@ -62,6 +88,20 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
           mapId: googleMapsMapId || undefined,
           styles: googleMapsMapId ? undefined : mapStyles,
         })
+
+        const googleMaps = window.google?.maps || maps
+        directionsRef.current.service = new googleMaps.DirectionsService()
+        directionsRef.current.renderer = new googleMaps.DirectionsRenderer({
+          map: mapRef.current,
+          preserveViewport: true,
+          suppressMarkers: true,
+          polylineOptions: {
+            strokeColor: '#f6c900',
+            strokeOpacity: 0.95,
+            strokeWeight: 6,
+          },
+        })
+        setMapReady(true)
       } catch (error) {
         setMapError(error.message || 'Google Maps failed to load.')
       }
@@ -75,17 +115,17 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
   }, [])
 
   useEffect(() => {
-    if (!mapRef.current || !window.google?.maps) return
+    if (!mapReady || !mapRef.current || !window.google?.maps) return
 
     const google = window.google
     const map = mapRef.current
 
-    if (targetStop?.lat && targetStop?.lng) {
+    if (routeDestination?.lat && routeDestination?.lng) {
       upsertMarker(markersRef.current, 'stop', {
         google,
         map,
-        position: { lat: targetStop.lat, lng: targetStop.lng },
-        title: targetStop.name,
+        position: { lat: routeDestination.lat, lng: routeDestination.lng },
+        title: routeDestination.name,
         kind: 'stop',
       })
     } else {
@@ -93,22 +133,75 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
       markersRef.current.stop = null
     }
 
+    if (!busPoint) return
+
     upsertMarker(markersRef.current, 'bus', {
       google,
       map,
-      position: { lat: bus.lat, lng: bus.lng },
-      title: `Live ${bus.busId}`,
+      position: busPoint,
+      title: `Live ${busId}`,
       kind: 'bus',
-      label: String(bus.busId || ''),
+      label: String(busId || ''),
     })
 
-    const busPoint = { lat: bus.lat, lng: bus.lng }
     map.panTo(busPoint)
     if (!hasFitInitialBoundsRef.current) {
       map.setZoom(defaultTrackingZoom)
       hasFitInitialBoundsRef.current = true
     }
-  }, [bus.busId, bus.lat, bus.lng, targetStop])
+  }, [busId, busPoint, routeDestination, mapReady])
+
+  useEffect(() => {
+    if (!mapReady || !window.google?.maps || !directionsRef.current.service || !directionsRef.current.renderer) return
+
+    if (!busPoint || !hasCoordinates(routeDestination)) {
+      directionsRef.current.renderer.setDirections({ routes: [] })
+      directionsRef.current.lastRequest = null
+      setRouteInfo(null)
+      setRouteError('')
+      return
+    }
+
+    const google = window.google
+    const origin = busPoint
+    const destination = { lat: routeDestination.lat, lng: routeDestination.lng }
+    const now = Date.now()
+    const lastRequest = directionsRef.current.lastRequest
+
+    if (!shouldRefreshRoute(lastRequest, origin, destination, now)) return
+
+    directionsRef.current.lastRequest = { origin, destination, requestedAt: now }
+    const requestId = directionsRef.current.requestId + 1
+    directionsRef.current.requestId = requestId
+
+    directionsRef.current.service.route(
+      {
+        origin,
+        destination,
+        travelMode: google.maps.TravelMode.DRIVING,
+        provideRouteAlternatives: false,
+      },
+      (result, status) => {
+        if (directionsRef.current.requestId !== requestId) return
+
+        if (status !== google.maps.DirectionsStatus.OK || !result?.routes?.length) {
+          directionsRef.current.renderer.setDirections({ routes: [] })
+          setRouteInfo(null)
+          setRouteError(`Route unavailable: ${status}`)
+          return
+        }
+
+        const leg = result.routes[0]?.legs?.[0]
+        directionsRef.current.renderer.setDirections(result)
+        setRouteInfo({
+          distance: leg?.distance?.text || '',
+          duration: leg?.duration_in_traffic?.text || leg?.duration?.text || '',
+          destinationName: routeDestination.name,
+        })
+        setRouteError('')
+      },
+    )
+  }, [busPoint, routeDestination, mapReady])
 
   useEffect(() => () => clearMapObjects(markersRef.current), [])
 
@@ -128,6 +221,17 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
         <span className={connected ? 'pulse' : 'pulse offline'} />
         {trackingState?.label || 'Offline'}
       </div>
+      {routeInfo ? (
+        <div className="route-badge" aria-label="Google route estimate">
+          <strong>{routeInfo.duration || 'Route ready'}</strong>
+          <span>{[routeInfo.distance, routeInfo.destinationName].filter(Boolean).join(' to ')}</span>
+        </div>
+      ) : routeError ? (
+        <div className="route-badge route-badge-error" aria-label="Google route error">
+          <strong>No route</strong>
+          <span>{routeError}</span>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -175,4 +279,34 @@ function detachMarker(marker) {
   if ('map' in marker) {
     marker.map = null
   }
+}
+
+function hasCoordinates(point) {
+  return Number.isFinite(point?.lat) && Number.isFinite(point?.lng)
+}
+
+function shouldRefreshRoute(lastRequest, origin, destination, now) {
+  if (!lastRequest) return true
+  if (distanceMeters(lastRequest.destination, destination) > 10) return true
+  if (distanceMeters(lastRequest.origin, origin) >= routeMoveThresholdMeters) return true
+  return now - lastRequest.requestedAt >= routeRefreshMs
+}
+
+function distanceMeters(a, b) {
+  if (!hasCoordinates(a) || !hasCoordinates(b)) return Number.POSITIVE_INFINITY
+
+  const radiusMeters = 6371000
+  const dLat = toRad(b.lat - a.lat)
+  const dLng = toRad(b.lng - a.lng)
+  const lat1 = toRad(a.lat)
+  const lat2 = toRad(b.lat)
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2
+
+  return 2 * radiusMeters * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))
+}
+
+function toRad(value) {
+  return (value * Math.PI) / 180
 }

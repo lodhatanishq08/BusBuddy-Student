@@ -684,6 +684,39 @@ select:focus {
   font-weight: 700;
 }
 
+.route-badge {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  max-width: min(300px, calc(100% - 28px));
+  display: grid;
+  gap: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(8, 8, 8, 0.76);
+  color: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.route-badge strong {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.route-badge span {
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-badge-error {
+  background: rgba(127, 29, 29, 0.84);
+}
+
 .live-error-panel {
   display: grid;
   align-content: center;
