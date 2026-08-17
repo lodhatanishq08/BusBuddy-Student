@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BusBuddy Firebase Bus Connection Check</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Arial, Helvetica, sans-serif;
+        background: #f3f5f7;
+        color: #111;
+      }
+
+      body {
+        margin: 0;
+        padding: 18px;
+      }
+
+      main {
+        max-width: 920px;
+        margin: 0 auto;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 24px;
+      }
+
+      p {
+        margin: 0 0 16px;
+        color: #495467;
+        line-height: 1.45;
+      }
+
+      button {
+        border: 2px solid #111;
+        background: #fff;
+        color: #111;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-weight: 700;
+      }
+
+      .summary {
+        display: grid;
+        gap: 10px;
+        margin: 14px 0;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: 76px repeat(5, minmax(120px, 1fr));
+        gap: 10px;
+        align-items: center;
+        padding: 12px;
+        border: 1px solid #d8dee8;
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .bus {
+        font-weight: 800;
+        font-size: 18px;
+      }
+
+      .label {
+        display: block;
+        font-size: 11px;
+        color: #596579;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .value {
+        display: block;
+        margin-top: 4px;
+        font-size: 18px;
+        font-weight: 800;
+      }
+
+      .true {
+        color: #087a3a;
+      }
+
+      .false {
+        color: #c02727;
+      }
+
+      .details {
+        margin-top: 10px;
+        padding: 12px;
+        border: 1px solid #d8dee8;
+        border-radius: 8px;
+        background: #fff;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        font-family: Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .note {
+        display: block;
+        margin-top: 4px;
+        color: #596579;
+        font-size: 12px;
+        line-height: 1.35;
+      }
+
+      @media (max-width: 720px) {
+        body {
+          padding: 12px;
+        }
+
+        .row {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>BusBuddy Firebase Bus Connection Check</h1>
+      <p>
+        This page polls Firebase directly every 5 seconds. It does not use the main React app,
+        Google Maps, MongoDB, or the PWA service worker.
+      </p>
+
+      <button id="refreshButton" type="button">Refresh now</button>
+      <p id="lastChecked">Not checked yet.</p>
+
+      <section id="summary" class="summary" aria-label="Bus health checks"></section>
+      <pre id="details" class="details">Waiting for first Firebase check...</pre>
+    </main>
+
+    <script>
+      const databaseUrl = 'https://bus-driver-8ae9e-default-rtdb.firebaseio.com'
+      const busNumbers = ['9', '10', '11', '12', '13']
+      const pollMs = 5000
+      const freshMs = 2 * 60 * 1000
+      const regularUpdateMs = 30 * 1000
+      const seen = new Map()
+
+      const summary = document.querySelector('#summary')
+      const details = document.querySelector('#details')
+      const lastChecked = document.querySelector('#lastChecked')
+      const refreshButton = document.querySelector('#refreshButton')
+
+      refreshButton.addEventListener('click', checkAllBuses)
+      checkAllBuses()
+      window.setInterval(checkAllBuses, pollMs)
+
+      async function checkAllBuses() {
+        const now = Date.now()
+        const results = await Promise.all(busNumbers.map((busNumber) => checkBus(busNumber, now)))
+        render(results, now)
+      }
+
+      async function checkBus(busNumber, now) {
+        const busKey = `bus_${busNumber}`
+        const [location, activeTrip, busMeta] = await Promise.all([
+          fetchJson(`/liveLocations/${busKey}.json`),
+          fetchJson(`/activeTrips/${busKey}.json`),
+          fetchJson(`/buses/${busKey}.json`),
+        ])
+
+        const locationTimestamp = Number(
+          location?.uploadedAt ?? location?.capturedAt ?? location?.updatedAt ?? location?.timestamp,
+        )
+        const hasLocation = Number.isFinite(Number(location?.latitude ?? location?.lat)) &&
+          Number.isFinite(Number(location?.longitude ?? location?.lng))
+        const locationAgeMs = Number.isFinite(locationTimestamp) ? now - locationTimestamp : null
+        const isFresh = hasLocation && Number.isFinite(locationAgeMs) && locationAgeMs <= freshMs
+        const activeTripStatus = String(activeTrip?.status || '').toUpperCase()
+        const activeTripLive = activeTripStatus === 'ACTIVE'
+        const signature = makeSignature(location)
+        const previous = seen.get(busNumber)
+
+        let regularUpdate = false
+        const hasRecentUpload = hasLocation && Number.isFinite(locationAgeMs) && locationAgeMs <= regularUpdateMs
+
+        if (previous && signature && signature !== previous.signature) {
+          regularUpdate = true
+          seen.set(busNumber, { signature, changedAt: now })
+        } else if (!previous) {
+          seen.set(busNumber, { signature, changedAt: 0 })
+        } else {
+          regularUpdate = previous.changedAt > 0 && now - previous.changedAt <= regularUpdateMs
+        }
+
+        regularUpdate = regularUpdate || hasRecentUpload
+
+        return {
+          busNumber,
+          paths: {
+            location: `liveLocations/${busKey}`,
+            activeTrip: `activeTrips/${busKey}`,
+            busMeta: `buses/${busKey}`,
+          },
+          values: {
+            locationLiveUpdating: Boolean(isFresh),
+            regularDriverUpdateComing: Boolean(regularUpdate),
+            activeTripRunning: Boolean(activeTripLive),
+          },
+          lastLocationAgeSeconds: Number.isFinite(locationTimestamp)
+            ? Math.max(0, Math.round((now - locationTimestamp) / 1000))
+            : null,
+          signal: getSignalMessage({
+            activeTripLive,
+            hasLocation,
+            isFresh,
+            regularUpdate,
+            locationAgeMs,
+          }),
+          latest: {
+            latitude: location?.latitude ?? location?.lat ?? null,
+            longitude: location?.longitude ?? location?.lng ?? null,
+            uploadedAt: location?.uploadedAt ?? null,
+            capturedAt: location?.capturedAt ?? null,
+            sequenceNumber: location?.sequenceNumber ?? null,
+            speedMetersPerSecond: location?.speedMetersPerSecond ?? null,
+            tripStatus: activeTrip?.status ?? null,
+            busStatus: busMeta?.status ?? null,
+          },
+        }
+      }
+
+      async function fetchJson(path) {
+        const response = await fetch(`${databaseUrl}${path}`, { cache: 'no-store' })
+        if (!response.ok) {
+          throw new Error(`${path} returned HTTP ${response.status}`)
+        }
+        return response.json()
+      }
+
+      function makeSignature(location) {
+        if (!location) return ''
+        return [
+          location.uploadedAt,
+          location.capturedAt,
+          location.updatedAt,
+          location.timestamp,
+          location.sequenceNumber,
+          location.latitude,
+          location.longitude,
+        ].join('|')
+      }
+
+      function render(results, now) {
+        lastChecked.textContent = `Last checked: ${new Date(now).toLocaleTimeString()}`
+        summary.innerHTML = results.map(renderRow).join('')
+        details.textContent = JSON.stringify(results, null, 2)
+      }
+
+      function renderRow(result) {
+        return `
+          <article class="row">
+            <span class="bus">Bus ${result.busNumber}</span>
+            ${renderValue('Location live', result.values.locationLiveUpdating)}
+            ${renderValue('Regular update', result.values.regularDriverUpdateComing)}
+            ${renderValue('Active trip', result.values.activeTripRunning)}
+            ${renderText('Age', formatAge(result.lastLocationAgeSeconds))}
+            ${renderText('Signal', result.signal)}
+          </article>
+        `
+      }
+
+      function renderValue(label, value) {
+        return `
+          <span>
+            <span class="label">${label}</span>
+            <span class="value ${value ? 'true' : 'false'}">${value ? 'true' : 'false'}</span>
+          </span>
+        `
+      }
+
+      function renderText(label, value) {
+        return `
+          <span>
+            <span class="label">${label}</span>
+            <span class="note">${value}</span>
+          </span>
+        `
+      }
+
+      function formatAge(seconds) {
+        if (seconds === null) return 'No location timestamp'
+        if (seconds < 60) return `${seconds}s since upload`
+        return `${Math.floor(seconds / 60)}m ${seconds % 60}s since upload`
+      }
+
+      function getSignalMessage({ activeTripLive, hasLocation, isFresh, regularUpdate, locationAgeMs }) {
+        if (!activeTripLive && !hasLocation) return 'No active trip and no location record'
+        if (activeTripLive && !hasLocation) return 'Trip active, but no location record exists'
+        if (activeTripLive && regularUpdate) return 'Driver is actively uploading'
+        if (activeTripLive && isFresh) return 'Location is fresh, waiting for next upload'
+        if (activeTripLive && Number.isFinite(locationAgeMs)) return 'Trip active, but driver uploads stopped'
+        if (hasLocation && isFresh) return 'Recent location exists without active trip'
+        return 'Location record is stale'
+      }
+    </script>
+  </body>
+</html>
