@@ -7,6 +7,8 @@ const devBackendAuthToken = import.meta.env.VITE_DEV_BACKEND_AUTH_TOKEN || ''
 const reconnectBaseMs = 1000
 const reconnectMaxMs = 30000
 const liveStatuses = new Set(['LIVE', 'STALE', 'OFFLINE'])
+const closeAuthRequired = 4001
+const closeAuthFailed = 4002
 
 class BusBuddyRealtimeClient {
   constructor() {
@@ -63,7 +65,7 @@ class BusBuddyRealtimeClient {
         const authToken = await backendAuthToken(forceTokenRefresh)
         if (!authToken) {
           this.emitError(new Error('Sign in again to authenticate the BusBuddy live connection.'))
-          socket.close(1008, 'Authentication required')
+          socket.close(closeAuthRequired, 'Authentication required')
           return
         }
 
@@ -81,7 +83,7 @@ class BusBuddyRealtimeClient {
         )
       } catch (error) {
         this.emitError(error)
-        socket.close(1011, 'Authentication failed')
+        socket.close(closeAuthFailed, 'Authentication failed')
       }
     })
 
