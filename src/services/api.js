@@ -2,7 +2,7 @@ import axios from 'axios'
 import { getCurrentFirebaseIdToken, registerStudentWithFirebase, signInStudentWithFirebase } from './firebaseAuth'
 
 const authProvider = (import.meta.env.VITE_AUTH_PROVIDER || 'busbuddy').toLowerCase()
-const backendBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '')
+const backendBaseUrl = resolveBackendBaseUrl()
 
 const legacyApi = axios.create({
   baseURL: '/api',
@@ -152,4 +152,19 @@ function canonicalBusId(busId) {
   const normalized = String(busId || '').trim()
   if (!normalized) return null
   return /^bus[_-]/i.test(normalized) ? normalized.replace(/^bus-/i, 'bus_').toLowerCase() : `bus_${normalized}`
+}
+
+function resolveBackendBaseUrl() {
+  const configured = import.meta.env.VITE_API_BASE_URL
+  if (configured) return stripApiSuffix(configured)
+
+  if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+    throw new Error('VITE_API_BASE_URL is not configured for this deployment. Set it to your Render backend URL and redeploy the Student PWA.')
+  }
+
+  return 'http://localhost:3000'
+}
+
+function stripApiSuffix(value) {
+  return value.replace(/\/+$/, '').replace(/\/api\/v1$/i, '').replace(/\/api$/i, '')
 }

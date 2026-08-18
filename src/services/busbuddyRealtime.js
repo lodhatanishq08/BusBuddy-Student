@@ -1,7 +1,7 @@
 import { getBackendAuthToken } from './api'
 
 export const realtimeSource = (import.meta.env.VITE_REALTIME_SOURCE || 'websocket').toLowerCase()
-export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '')
+export const apiBaseUrl = resolveBackendBaseUrl()
 export const wsUrl = import.meta.env.VITE_WS_URL || wsUrlFromApiBase(apiBaseUrl)
 const devBackendAuthToken = import.meta.env.VITE_DEV_BACKEND_AUTH_TOKEN || ''
 
@@ -270,6 +270,25 @@ function wsUrlFromApiBase(baseUrl) {
     url.search = ''
     return url.toString()
   } catch {
+    if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+      throw new Error('VITE_WS_URL is not configured for this deployment. Set it to your Render backend WebSocket URL and redeploy the Student PWA.')
+    }
+
     return 'ws://localhost:3000/ws'
   }
+}
+
+function resolveBackendBaseUrl() {
+  const configured = import.meta.env.VITE_API_BASE_URL
+  if (configured) return stripApiSuffix(configured)
+
+  if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+    throw new Error('VITE_API_BASE_URL is not configured for this deployment. Set it to your Render backend URL and redeploy the Student PWA.')
+  }
+
+  return 'http://localhost:3000'
+}
+
+function stripApiSuffix(value) {
+  return value.replace(/\/+$/, '').replace(/\/api\/v1$/i, '').replace(/\/api$/i, '')
 }

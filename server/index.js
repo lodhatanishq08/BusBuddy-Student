@@ -19,6 +19,8 @@ const port = process.env.PORT || 5050
 const usingMongo = await connectDatabase()
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const distPath = path.resolve(__dirname, '..', 'dist')
+const backendApiOrigin = originFromUrl(process.env.VITE_API_BASE_URL)
+const backendWsOrigin = originFromUrl(process.env.VITE_WS_URL)
 
 app.use(
   helmet({
@@ -31,15 +33,30 @@ app.use(
         frameAncestors: ["'self'"],
         imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'https://*.googleapis.com', 'https://*.gstatic.com'],
         objectSrc: ["'none'"],
-        scriptSrc: ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
+        scriptSrc: [
+          "'self'",
+          "'unsafe-inline'",
+          'https://maps.googleapis.com',
+          'https://maps.gstatic.com',
+          'https://apis.google.com',
+        ],
+        scriptSrcElem: [
+          "'self'",
+          "'unsafe-inline'",
+          'https://maps.googleapis.com',
+          'https://maps.gstatic.com',
+          'https://apis.google.com',
+        ],
         scriptSrcAttr: ["'none'"],
         styleSrc: ["'self'", 'https:', "'unsafe-inline'"],
         connectSrc: [
           "'self'",
+          backendApiOrigin,
+          backendWsOrigin,
           'https://*.googleapis.com',
           'https://*.firebaseio.com',
           'wss://*.firebaseio.com',
-        ],
+        ].filter(Boolean),
         upgradeInsecureRequests: [],
       },
     },
@@ -250,6 +267,16 @@ app.use((error, _req, res, _next) => {
 app.listen(port, () => {
   console.log(`BusBuddy Student API listening on http://localhost:${port}`)
 })
+
+function originFromUrl(value) {
+  if (!value) return null
+
+  try {
+    return new URL(value).origin
+  } catch {
+    return null
+  }
+}
 
 async function findStudentForRequest(user) {
   if (user.firebase) {

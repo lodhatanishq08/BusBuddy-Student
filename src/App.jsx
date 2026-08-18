@@ -272,7 +272,7 @@ function AuthScreen({ authMode, onAuthModeChange, onSubmit }) {
     try {
       await onSubmit(form)
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Authentication failed')
+      setError(authErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -643,6 +643,18 @@ function formatMarkedLocation(targetStop) {
 
 function hasCoordinates(point) {
   return Number.isFinite(point?.lat) && Number.isFinite(point?.lng)
+}
+
+function authErrorMessage(error) {
+  const apiError = error.response?.data?.error
+  if (apiError?.message) return apiError.message
+  if (error.response?.data?.message) return error.response.data.message
+
+  if (error.request && !error.response) {
+    return 'Backend cannot be reached. Check VITE_API_BASE_URL, Render backend status, and backend CORS_ORIGINS.'
+  }
+
+  return error.message || 'Authentication failed'
 }
 
 export default App
