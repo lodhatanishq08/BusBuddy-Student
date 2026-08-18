@@ -1,6 +1,5 @@
 import { getBackendAuthToken } from './api'
 
-export const realtimeSource = (import.meta.env.VITE_REALTIME_SOURCE || 'websocket').toLowerCase()
 export const apiBaseUrl = resolveBackendBaseUrl()
 export const wsUrl = import.meta.env.VITE_WS_URL || wsUrlFromApiBase(apiBaseUrl)
 const devBackendAuthToken = import.meta.env.VITE_DEV_BACKEND_AUTH_TOKEN || ''

@@ -1,13 +1,6 @@
 import axios from 'axios'
-import { getCurrentFirebaseIdToken, registerStudentWithFirebase, signInStudentWithFirebase } from './firebaseAuth'
 
-const authProvider = (import.meta.env.VITE_AUTH_PROVIDER || 'busbuddy').toLowerCase()
 const backendBaseUrl = resolveBackendBaseUrl()
-
-const legacyApi = axios.create({
-  baseURL: '/api',
-  timeout: 10000,
-})
 
 const backendApi = axios.create({
   baseURL: `${backendBaseUrl}/api/v1`,
@@ -18,7 +11,7 @@ const backendApi = axios.create({
 let currentAccessToken = ''
 
 export function isBusBuddyNativeAuth() {
-  return authProvider === 'busbuddy'
+  return true
 }
 
 export function setAuthToken(token) {
@@ -26,22 +19,11 @@ export function setAuthToken(token) {
   const bearer = currentAccessToken ? `Bearer ${currentAccessToken}` : null
 
   if (bearer) {
-    legacyApi.defaults.headers.common.Authorization = bearer
     backendApi.defaults.headers.common.Authorization = bearer
   } else {
-    delete legacyApi.defaults.headers.common.Authorization
     delete backendApi.defaults.headers.common.Authorization
   }
 }
-
-legacyApi.interceptors.request.use(async (config) => {
-  if (isBusBuddyNativeAuth()) return config
-  const firebaseToken = await getCurrentFirebaseIdToken()
-  if (firebaseToken) {
-    config.headers.Authorization = `Bearer ${firebaseToken}`
-  }
-  return config
-})
 
 backendApi.interceptors.request.use((config) => {
   if (currentAccessToken) {
@@ -51,74 +33,45 @@ backendApi.interceptors.request.use((config) => {
 })
 
 export async function loginStudent(form) {
-  if (isBusBuddyNativeAuth()) {
-    const { data } = await backendApi.post('/auth/login', {
-      email: form.email,
-      password: form.password,
-    })
-    return nativeSession(data.data)
-  }
-
-  const firebaseSession = await signInStudentWithFirebase(form)
-  return completeFirebaseSession(firebaseSession.token, {})
+  const { data } = await backendApi.post('/auth/login', {
+    email: form.email,
+    password: form.password,
+  })
+  return nativeSession(data.data)
 }
 
 export async function registerStudent(form) {
-  if (isBusBuddyNativeAuth()) {
-    const { data } = await backendApi.post('/auth/register', {
-      name: form.name,
-      email: form.email,
-      password: form.password,
-      studentCode: form.studentCode,
-      busId: canonicalBusId(form.busId),
-      routeId: 'ROUTE-CURRENT',
-    })
-    return nativeSession(data.data)
-  }
-
-  const firebaseSession = await registerStudentWithFirebase(form)
-  return completeFirebaseSession(firebaseSession.token, {
+  const { data } = await backendApi.post('/auth/register', {
     name: form.name,
+    email: form.email,
+    password: form.password,
     studentCode: form.studentCode,
-    busId: form.busId,
+    busId: canonicalBusId(form.busId),
+    routeId: 'ROUTE-CURRENT',
   })
+  return nativeSession(data.data)
 }
 
-export async function resumeStudentSession(firebaseUser) {
-  if (isBusBuddyNativeAuth()) {
-    const { data } = await backendApi.post('/auth/refresh', {})
-    return nativeSession(data.data)
-  }
-
-  const token = await firebaseUser.getIdToken()
-  return completeFirebaseSession(token, {})
+export async function resumeStudentSession() {
+  const { data } = await backendApi.post('/auth/refresh', {})
+  return nativeSession(data.data)
 }
 
 export async function saveStudentPreferences(updates) {
-  if (isBusBuddyNativeAuth()) {
-    const payload = {
-      ...updates,
-      busId: updates.busId ? canonicalBusId(updates.busId) : updates.busId,
-    }
-    const { data } = await backendApi.patch('/students/me/preferences', payload)
-    return { student: data.data }
+  const payload = {
+    ...updates,
+    busId: updates.busId ? canonicalBusId(updates.busId) : updates.busId,
   }
-
-  const { data } = await legacyApi.patch('/students/me/preferences', updates)
-  return data
+  const { data } = await backendApi.patch('/students/me/preferences', payload)
+  return { student: data.data }
 }
 
 export async function logoutStudent() {
-  if (!isBusBuddyNativeAuth()) return
   await backendApi.post('/auth/logout', {}).catch(() => {})
   setAuthToken(null)
 }
 
 export async function getBackendAuthToken(forceRefresh = false) {
-  if (!isBusBuddyNativeAuth()) {
-    return getCurrentFirebaseIdToken(forceRefresh)
-  }
-
   if (!currentAccessToken || forceRefresh) {
     try {
       const nextSession = await resumeStudentSession()
@@ -129,13 +82,6 @@ export async function getBackendAuthToken(forceRefresh = false) {
   }
 
   return currentAccessToken || null
-}
-
-async function completeFirebaseSession(token, profile) {
-  const { data } = await legacyApi.post('/auth/firebase', profile, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  return { ...data, token }
 }
 
 function nativeSession(data) {

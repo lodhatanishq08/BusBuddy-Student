@@ -68,7 +68,7 @@ function normalizeBusId(busId) {
   return String(busId).replace(/^bus[_-]/i, '')
 }
 
-export function normalizeFirebaseRoute(rawRoute) {
+export function normalizeRoute(rawRoute) {
   const rawStops = Array.isArray(rawRoute.stops) ? rawRoute.stops : Object.values(rawRoute.stops || {})
   return {
     id: rawRoute.id || rawRoute.routeId,

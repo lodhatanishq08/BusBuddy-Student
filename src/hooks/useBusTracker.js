@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { realtimeSource, subscribeToBackendRealtime } from '../services/busbuddyRealtime'
-import { hasFirebaseConfig, subscribeToBus } from '../services/firebase'
-import { calculateEtaMinutes, normalizeFirebaseRoute, normalizeLiveBus, timeAgo } from '../utils/eta'
+import { subscribeToBackendRealtime } from '../services/busbuddyRealtime'
+import { calculateEtaMinutes, normalizeLiveBus, normalizeRoute, timeAgo } from '../utils/eta'
 
 const liveStaleMs = 2 * 60 * 1000
 
@@ -21,40 +20,26 @@ export function useBusTracker(student, selectedBusId) {
   const [retryToken, setRetryToken] = useState(0)
 
   useEffect(() => {
-    const useBackendRealtime = realtimeSource !== 'firebase'
-    const useFirebaseRealtime = realtimeSource === 'firebase' || realtimeSource === 'comparison'
-
-    if ((useFirebaseRealtime && !hasFirebaseConfig) || !activeBusId) {
+    if (!activeBusId) {
       setConnected(false)
       setBus(emptyBus(activeBusId))
-      setTrackingState(
-        useFirebaseRealtime && !hasFirebaseConfig
-          ? {
-              code: 'firebase_not_configured',
-              label: 'Config missing',
-              title: 'Firebase is not configured',
-              message: 'Add the Firebase web configuration and redeploy the student app.',
-            }
-          : {
-              code: 'no_bus_assigned',
-              label: 'No bus',
-              title: 'No bus selected',
-              message: 'Select a bus to start receiving its live location.',
-            },
-      )
+      setTrackingState({
+        code: 'no_bus_assigned',
+        label: 'No bus',
+        title: 'No bus selected',
+        message: 'Select a bus to start receiving its live location.',
+      })
       return undefined
     }
 
     let hasPrimaryLocation = false
-    let hasBackendLocation = false
-    let lastBackendLocation = null
     setConnected(false)
     setBus(emptyBus(activeBusId))
     setTrackingState({
       code: 'waiting',
       label: 'Waiting',
       title: `Waiting for bus ${activeBusId}`,
-      message: waitingMessage(activeBusId, realtimeSource),
+      message: waitingMessage(activeBusId),
     })
 
     const noDataTimer = window.setTimeout(() => {
@@ -63,7 +48,7 @@ export function useBusTracker(student, selectedBusId) {
         code: 'no_location_data',
         label: 'No data',
         title: `No live location for bus ${activeBusId}`,
-        message: noDataMessage(activeBusId, realtimeSource),
+        message: noDataMessage(activeBusId),
       })
     }, 2600)
 
@@ -77,19 +62,8 @@ export function useBusTracker(student, selectedBusId) {
           code: 'invalid_location_data',
           label: 'Invalid data',
           title: `Invalid location data for bus ${activeBusId}`,
-          message:
-            source === 'backend'
-              ? 'The BusBuddy backend location payload must contain numeric latitude and longitude fields.'
-              : 'The live Firebase record must contain numeric lat and lng fields.',
+          message: 'The BusBuddy backend location payload must contain numeric latitude and longitude fields.',
         })
-        return
-      }
-
-      if (source === 'backend') {
-        hasBackendLocation = true
-        lastBackendLocation = nextBus
-      } else if (realtimeSource === 'comparison' && hasBackendLocation) {
-        logRealtimeComparison(activeBusId, lastBackendLocation, nextBus)
         return
       }
 
@@ -113,7 +87,7 @@ export function useBusTracker(student, selectedBusId) {
         }))
       },
       onRoute(nextRoute) {
-        setRoute(normalizeFirebaseRoute(nextRoute))
+        setRoute(normalizeRoute(nextRoute))
       },
       onConnection(nextConnected) {
         if (source === 'backend' && !nextConnected) setConnected(false)
@@ -122,25 +96,17 @@ export function useBusTracker(student, selectedBusId) {
         window.clearTimeout(noDataTimer)
         setConnected(false)
         setTrackingState({
-          code: source === 'backend' ? 'backend_error' : 'firebase_error',
+          code: 'backend_error',
           label: 'Network error',
-          title: source === 'backend' ? 'BusBuddy backend connection failed' : 'Firebase connection failed',
+          title: 'BusBuddy backend connection failed',
           message:
             error.message ||
-            (source === 'backend'
-              ? 'Check internet connection, Firebase sign-in, and the BusBuddy WebSocket URL.'
-              : 'Check internet connection and Firebase Realtime Database rules.'),
+            'Check internet connection, sign in again, and verify the BusBuddy API/WebSocket URLs.',
         })
       },
     })
 
-    if (useBackendRealtime) {
-      unsubscribers.push(subscribeToBackendRealtime(activeBusId, student?.routeId, sharedHandlers('backend')))
-    }
-
-    if (useFirebaseRealtime) {
-      unsubscribers.push(subscribeToBus(activeBusId, student?.routeId, sharedHandlers('firebase')))
-    }
+    unsubscribers.push(subscribeToBackendRealtime(activeBusId, student?.routeId, sharedHandlers('backend')))
 
     return () => {
       window.clearTimeout(noDataTimer)
@@ -181,7 +147,6 @@ function isBusLive(bus, rawLocation) {
 function stateForLiveBus(bus, rawLocation, busId, source) {
   const ageMs = Date.now() - bus.updatedAt
   const rawStatus = String(rawLocation.status || '').toLowerCase()
-  const sourceLabel = source === 'backend' ? 'BusBuddy backend' : 'Firebase'
 
   if (rawStatus === 'offline') {
     return {
@@ -205,7 +170,7 @@ function stateForLiveBus(bus, rawLocation, busId, source) {
     code: 'live',
     label: 'Live',
     title: `Bus ${busId} is live`,
-    message: `Receiving live ${sourceLabel} location updates.`,
+    message: 'Receiving live BusBuddy backend location updates.',
   }
 }
 
@@ -235,45 +200,10 @@ function normalizeDisplayBusId(busId) {
   return String(busId || '').replace(/^bus[_-]/i, '')
 }
 
-function waitingMessage(busId, source) {
-  if (source === 'firebase') return `Listening for live location at v2/live/${busId}.`
-  if (source === 'comparison') return `Listening to BusBuddy backend as primary and Firebase as fallback for bus ${busId}.`
+function waitingMessage(busId) {
   return `Listening to the BusBuddy backend WebSocket for bus ${busId}.`
 }
 
-function noDataMessage(busId, source) {
-  if (source === 'firebase') {
-    return `Firebase has no usable live record for bus ${busId}. Start the route in the driver app and write to v2/live/${busId}.`
-  }
-  if (source === 'comparison') {
-    return `Neither the BusBuddy backend nor Firebase has usable live data for bus ${busId}. Start the route in the driver app.`
-  }
-  return `The BusBuddy backend has no usable live data for bus ${busId}. Start the route in the driver app and confirm WebSocket dual-write is enabled.`
-}
-
-function logRealtimeComparison(busId, backendBus, firebaseBus) {
-  const backendLat = Number(backendBus?.lat)
-  const backendLng = Number(backendBus?.lng)
-  const firebaseLat = Number(firebaseBus?.lat)
-  const firebaseLng = Number(firebaseBus?.lng)
-  if (![backendLat, backendLng, firebaseLat, firebaseLng].every(Number.isFinite)) return
-
-  const deltaMeters = distanceMeters(backendLat, backendLng, firebaseLat, firebaseLng)
-  if (deltaMeters > 50) {
-    console.info(`BusBuddy realtime comparison for bus ${busId}: backend and Firebase differ by ${Math.round(deltaMeters)}m.`)
-  }
-}
-
-function distanceMeters(lat1, lng1, lat2, lng2) {
-  const radiusMeters = 6371000
-  const dLat = toRad(lat2 - lat1)
-  const dLng = toRad(lng2 - lng1)
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
-  return radiusMeters * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-}
-
-function toRad(value) {
-  return (value * Math.PI) / 180
+function noDataMessage(busId) {
+  return `The BusBuddy backend has no usable live data for bus ${busId}. Start the route in the driver app and confirm the WebSocket is connected.`
 }

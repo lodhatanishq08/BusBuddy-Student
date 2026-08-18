@@ -16,7 +16,6 @@ import {
   WifiOff,
 } from 'lucide-react'
 import {
-  isBusBuddyNativeAuth,
   loginStudent,
   logoutStudent,
   registerStudent,
@@ -24,7 +23,6 @@ import {
   saveStudentPreferences,
   setAuthToken,
 } from './services/api'
-import { onStudentAuthStateChanged, signOutStudentFromFirebase } from './services/firebaseAuth'
 import { formatEtaLabel, getArrivalWindow } from './utils/eta'
 import { useBusTracker } from './hooks/useBusTracker'
 const LiveRouteMap = lazy(() =>
@@ -44,7 +42,7 @@ const savedSession = (() => {
   }
 })()
 
-if (savedSession?.token && !isBusBuddyNativeAuth()) {
+if (savedSession?.token) {
   setAuthToken(savedSession.token)
 }
 
@@ -54,7 +52,7 @@ function App() {
   const [selectedBusId, setSelectedBusId] = useState(savedSession?.student?.busId || '9')
   const [activeView, setActiveView] = useState('dashboard')
   const [authMode, setAuthMode] = useState('login')
-  const [authRestoring, setAuthRestoring] = useState(isBusBuddyNativeAuth() || !savedSession)
+  const [authRestoring, setAuthRestoring] = useState(true)
   const tracker = useBusTracker(student, selectedBusId)
 
   const bus = tracker.bus
@@ -81,58 +79,33 @@ function App() {
     setSession(nextSession)
     setStudent(nextSession.student)
     setAuthToken(nextSession.token)
-    const storedSession = isBusBuddyNativeAuth() ? { ...nextSession, token: null } : nextSession
+    const storedSession = { ...nextSession, token: null }
     localStorage.setItem('busbuddy.session', JSON.stringify(storedSession))
   }, [])
 
   useEffect(() => {
     let cancelled = false
 
-    if (isBusBuddyNativeAuth()) {
-      resumeStudentSession()
-        .then((nextSession) => {
-          if (cancelled) return
-          persistSession(nextSession)
-          setSelectedBusId(nextSession.student?.busId || '9')
-        })
-        .catch(() => {
-          if (cancelled) return
-          localStorage.removeItem('busbuddy.session')
-          setAuthToken(null)
-          setSession(null)
-          setStudent(null)
-        })
-        .finally(() => {
-          if (!cancelled) setAuthRestoring(false)
-        })
-
-      return () => {
-        cancelled = true
-      }
-    }
-
-    return onStudentAuthStateChanged(async (firebaseUser) => {
-      if (!firebaseUser) {
+    resumeStudentSession()
+      .then((nextSession) => {
+        if (cancelled) return
+        persistSession(nextSession)
+        setSelectedBusId(nextSession.student?.busId || '9')
+      })
+      .catch(() => {
         if (cancelled) return
         localStorage.removeItem('busbuddy.session')
         setAuthToken(null)
         setSession(null)
         setStudent(null)
-        setAuthRestoring(false)
-        return
-      }
-
-      try {
-        const nextSession = await resumeStudentSession(firebaseUser)
-        if (cancelled) return
-        persistSession(nextSession)
-        setSelectedBusId(nextSession.student?.busId || '9')
-      } catch (error) {
-        console.error('Firebase session restore failed', error)
-      } finally {
+      })
+      .finally(() => {
         if (!cancelled) setAuthRestoring(false)
-      }
-    })
+      })
+
+    return () => {
+      cancelled = true
+    }
   }, [persistSession])
 
   const handleAuth = async (form) => {
@@ -159,7 +132,6 @@ function App() {
 
   const handleLogout = async () => {
     await logoutStudent()
-    await signOutStudentFromFirebase()
     localStorage.removeItem('busbuddy.session')
     setAuthToken(null)
     setSession(null)
