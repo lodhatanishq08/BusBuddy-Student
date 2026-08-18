@@ -2,13 +2,13 @@ import { initializeApp } from 'firebase/app'
 import { getDatabase, onValue, ref } from 'firebase/database'
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDqSegXpjynidtjNNXGSQB7utz6dFLDEW4',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'bus-driver-8ae9e.firebaseapp.com',
-  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL || 'https://bus-driver-8ae9e-default-rtdb.firebaseio.com',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'bus-driver-8ae9e',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'bus-driver-8ae9e.firebasestorage.app',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '1006027688995',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:1006027688995:web:ae2865acbd4284bb4e3596',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
 }
 
 const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.databaseURL)

@@ -62,10 +62,10 @@ export function onStudentAuthStateChanged(callback) {
   }
 }
 
-export async function getCurrentFirebaseIdToken() {
+export async function getCurrentFirebaseIdToken(forceRefresh = false) {
   if (!auth) return null
   await persistenceReady
-  return auth.currentUser ? auth.currentUser.getIdToken() : null
+  return auth.currentUser ? auth.currentUser.getIdToken(forceRefresh) : null
 }
 
 async function firebaseSessionPayload(user) {

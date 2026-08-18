@@ -25,6 +25,15 @@ export function getArrivalWindow(eta) {
 export function normalizeLiveBus(rawBus) {
   const rawSpeed = Number(rawBus.speedKmh ?? rawBus.speedMetersPerSecond ?? rawBus.speed ?? 0)
   const speedKmh = rawBus.speedKmh ? rawSpeed : rawSpeed * 3.6
+  const updatedAt = timestampMillis(
+    rawBus.updatedAt ??
+      rawBus.uploadedAt ??
+      rawBus.capturedAt ??
+      rawBus.recordedAt ??
+      rawBus.receivedAt ??
+      rawBus.lastHeartbeatAt ??
+      rawBus.timestamp,
+  )
 
   return {
     busId: normalizeBusId(rawBus.busId || rawBus.busNumber || rawBus.id || ''),
@@ -33,7 +42,7 @@ export function normalizeLiveBus(rawBus) {
     lng: Number(rawBus.lng ?? rawBus.longitude),
     speedKmh: Number.isFinite(speedKmh) ? speedKmh : 0,
     status: normalizeStatus(rawBus.status),
-    updatedAt: Number(rawBus.updatedAt ?? rawBus.uploadedAt ?? rawBus.capturedAt ?? rawBus.lastHeartbeatAt ?? rawBus.timestamp ?? Date.now()),
+    updatedAt,
   }
 }
 
@@ -44,6 +53,15 @@ function normalizeStatus(status) {
   if (normalized === 'PAUSED') return 'PAUSED'
   if (normalized === 'COMPLETED' || normalized === 'ENDED') return 'COMPLETED'
   return normalized
+}
+
+function timestampMillis(value) {
+  if (value == null || value === '') return Date.now()
+  if (typeof value === 'number') return Number.isFinite(value) ? value : Date.now()
+  const numeric = Number(value)
+  if (Number.isFinite(numeric)) return numeric
+  const parsed = Date.parse(value)
+  return Number.isFinite(parsed) ? parsed : Date.now()
 }
 
 function normalizeBusId(busId) {

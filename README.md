@@ -6,8 +6,9 @@ Mobile-first React PWA for students to track their assigned college bus in realt
 
 - React + Vite frontend
 - Node + Express API
-- Firebase Authentication for student sign-in
-- MongoDB + Mongoose for student profiles, primary bus, and marked-location preferences
+- BusBuddy-native backend authentication for student sign-in, with Firebase mode retained during migration
+- PostgreSQL-backed BusBuddy backend profile/preferences in native mode
+- MongoDB + Mongoose legacy profile/preferences API retained during migration
 - Firebase Realtime Database for live driver bus location
 - Google Maps JavaScript API for the live tracking map
 - Installable PWA manifest and service worker
@@ -20,15 +21,26 @@ cp .env.example .env
 npm run dev
 ```
 
-The React app runs at `http://localhost:5173` and the API runs at `http://localhost:5050`.
+The React app runs at `http://localhost:5173`.
+
+For native BusBuddy auth and WebSocket tracking, run `Backend/` at `http://localhost:3000` and set:
+
+```env
+VITE_AUTH_PROVIDER=busbuddy
+VITE_API_BASE_URL=http://localhost:3000
+VITE_WS_URL=ws://localhost:3000/ws
+VITE_REALTIME_SOURCE=websocket
+```
+
+The legacy Student Express API still runs at `http://localhost:5050` when Firebase/MongoDB mode is needed.
 
 The student app does not show mock bus data. If MongoDB, Firebase, the driver app, or the network is unavailable, the UI shows a specific error state.
 
-Authentication is shared with the driver-side Firebase project. The Express API verifies Firebase ID tokens and then reads/writes the student's MongoDB profile.
+In native mode, the Student PWA signs in through `POST /api/v1/auth/login`, refreshes through the backend HttpOnly refresh cookie, and reads/writes profile preferences through `/api/v1/students/me`. Firebase auth remains available when `VITE_AUTH_PROVIDER=firebase`.
 
 ## Bus IDs
 
-Use these exact bus IDs in MongoDB and Firebase:
+Use these display bus numbers in the UI:
 
 - `9`
 - `10`
@@ -36,7 +48,7 @@ Use these exact bus IDs in MongoDB and Firebase:
 - `12`
 - `13`
 
-Student accounts are not tied to one bus for viewing. After login, every student can switch between all five buses. `student.busId` stores only the user's saved primary/default bus.
+The BusBuddy backend stores canonical IDs such as `bus_9`. The PWA normalizes UI values like `9` to canonical backend IDs when native mode is enabled.
 
 ## Firebase Data Shape
 
