@@ -61,6 +61,7 @@ export async function saveStudentPreferences(updates) {
   const payload = {
     ...updates,
     busId: updates.busId ? canonicalBusId(updates.busId) : updates.busId,
+    pinnedStopId: updates.pinnedStopId === 'custom' ? null : updates.pinnedStopId,
   }
   const { data } = await backendApi.patch('/students/me/preferences', payload)
   return { student: data.data }

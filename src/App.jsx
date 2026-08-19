@@ -46,10 +46,14 @@ if (savedSession?.token) {
   setAuthToken(savedSession.token)
 }
 
+function savedBusId(session) {
+  return displayBusId(session?.student?.busId) || '9'
+}
+
 function App() {
   const [session, setSession] = useState(savedSession)
   const [student, setStudent] = useState(savedSession?.student ?? null)
-  const [selectedBusId, setSelectedBusId] = useState(savedSession?.student?.busId || '9')
+  const [selectedBusId, setSelectedBusId] = useState(savedBusId(savedSession))
   const [activeView, setActiveView] = useState('dashboard')
   const [authMode, setAuthMode] = useState('login')
   const [authRestoring, setAuthRestoring] = useState(true)
@@ -79,8 +83,7 @@ function App() {
     setSession(nextSession)
     setStudent(nextSession.student)
     setAuthToken(nextSession.token)
-    const storedSession = { ...nextSession, token: null }
-    localStorage.setItem('busbuddy.session', JSON.stringify(storedSession))
+    localStorage.setItem('busbuddy.session', JSON.stringify(nextSession))
   }, [])
 
   useEffect(() => {
@@ -90,10 +93,17 @@ function App() {
       .then((nextSession) => {
         if (cancelled) return
         persistSession(nextSession)
-        setSelectedBusId(nextSession.student?.busId || '9')
+        setSelectedBusId(savedBusId(nextSession))
       })
       .catch(() => {
         if (cancelled) return
+        if (savedSession?.token && savedSession?.student) {
+          setSession(savedSession)
+          setStudent(savedSession.student)
+          setAuthToken(savedSession.token)
+          setSelectedBusId(savedBusId(savedSession))
+          return
+        }
         localStorage.removeItem('busbuddy.session')
         setAuthToken(null)
         setSession(null)
@@ -112,17 +122,17 @@ function App() {
     const authRequest = authMode === 'login' ? loginStudent : registerStudent
     const nextSession = await authRequest(form)
     persistSession(nextSession)
-    setSelectedBusId(nextSession.student?.busId || '9')
+    setSelectedBusId(savedBusId(nextSession))
   }
 
   const handleSaveStudent = async (updates) => {
     const nextStudent = { ...student, ...updates }
     setStudent(nextStudent)
-    if (session?.token) {
-      const saved = await saveStudentPreferences(updates)
-      const nextSession = { ...session, student: saved.student }
-      persistSession(nextSession)
-      return
+    const saved = await saveStudentPreferences(updates)
+    const nextSession = { ...session, student: saved.student }
+    persistSession(nextSession)
+    if (updates.busId !== undefined) {
+      setSelectedBusId((current) => displayBusId(saved.student?.busId) || current)
     }
   }
 
@@ -400,8 +410,8 @@ function Dashboard({
       </article>
 
       <section className="metric-grid">
-        <Metric icon={<BusFront size={20} />} label="Selected bus" value={selectedBusId} />
-        <Metric icon={<MapPin size={20} />} label="Primary bus" value={student.busId} />
+        <Metric icon={<BusFront size={20} />} label="Selected bus" value={displayBusId(selectedBusId)} />
+        <Metric icon={<MapPin size={20} />} label="Primary bus" value={displayBusId(student.busId)} />
         <Metric icon={<Clock3 size={20} />} label="Updated" value={bus.updatedAgo} />
         <Metric icon={<Navigation size={20} />} label="Speed" value={`${Math.round(bus.speedKmh)} km/h`} />
         <Metric icon={connected ? <Wifi size={20} /> : <WifiOff size={20} />} label="Signal" value={trackingState.label} />
@@ -472,15 +482,17 @@ function TrackView({
 }
 
 function BusSwitcher({ selectedBusId, primaryBusId, onBusChange, onSetPrimaryBus }) {
-  const isPrimary = selectedBusId === primaryBusId
+  const selectedDisplayBusId = displayBusId(selectedBusId)
+  const primaryDisplayBusId = displayBusId(primaryBusId)
+  const isPrimary = selectedDisplayBusId === primaryDisplayBusId
 
   return (
     <article className="bus-switcher" aria-label="Bus selector">
       <div>
         <span>TRACKING BUS</span>
-        <strong>Bus {selectedBusId}</strong>
+        <strong>Bus {selectedDisplayBusId}</strong>
       </div>
-      <select value={selectedBusId} onChange={(event) => onBusChange(event.target.value)} aria-label="Select bus to track">
+      <select value={selectedDisplayBusId} onChange={(event) => onBusChange(event.target.value)} aria-label="Select bus to track">
         {busNumbers.map((busNumber) => (
           <option key={busNumber} value={busNumber}>
             Bus {busNumber}
@@ -615,6 +627,10 @@ function formatMarkedLocation(targetStop) {
 
 function hasCoordinates(point) {
   return Number.isFinite(point?.lat) && Number.isFinite(point?.lng)
+}
+
+function displayBusId(busId) {
+  return String(busId || '').replace(/^bus[_-]/i, '')
 }
 
 function authErrorMessage(error) {
