@@ -215,6 +215,35 @@ select:focus {
   box-shadow: 0 0 0 4px rgba(246, 201, 0, 0.22);
 }
 
+.password-input-wrap {
+  position: relative;
+}
+
+.password-input-wrap input {
+  padding-right: 48px;
+}
+
+.password-peek-button {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  transform: translateY(-50%);
+}
+
+.password-peek-button:hover,
+.password-peek-button:focus-visible {
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+
 .input-grid,
 .metric-grid {
   display: grid;

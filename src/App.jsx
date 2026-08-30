@@ -4,6 +4,8 @@ import {
   BusFront,
   CheckCircle2,
   Clock3,
+  Eye,
+  EyeOff,
   LocateFixed,
   LogOut,
   MapPin,
@@ -371,6 +373,7 @@ function AuthScreen({
   })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
 
   const updateField = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -458,14 +461,25 @@ function AuthScreen({
 
         <label>
           Password
-          <input
-            name="password"
-            type="password"
-            value={form.password}
-            onChange={updateField}
-            placeholder="Minimum 8 characters"
-            required
-          />
+          <div className="password-input-wrap">
+            <input
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              value={form.password}
+              onChange={updateField}
+              placeholder="Minimum 8 characters"
+              required
+            />
+            <button
+              className="password-peek-button"
+              type="button"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              title={showPassword ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPassword((current) => !current)}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
         </label>
 
         {allowRegister && authMode === 'register' && (

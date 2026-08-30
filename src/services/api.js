@@ -26,6 +26,11 @@ export function setAuthToken(token) {
 }
 
 backendApi.interceptors.request.use((config) => {
+  if (config.skipAuth) {
+    delete config.headers.Authorization
+    return config
+  }
+
   if (currentAccessToken) {
     config.headers.Authorization = `Bearer ${currentAccessToken}`
   }
@@ -36,7 +41,7 @@ export async function loginStudent(form) {
   const { data } = await backendApi.post('/auth/login', {
     email: form.email,
     password: form.password,
-  })
+  }, { skipAuth: true })
   const session = nativeSession(data.data)
   if (session.user?.role !== 'STUDENT') {
     throw new Error('Use the Admin login option for this account.')
@@ -48,7 +53,7 @@ export async function loginAdmin(form) {
   const { data } = await backendApi.post('/auth/login', {
     email: form.email,
     password: form.password,
-  })
+  }, { skipAuth: true })
   const session = nativeSession(data.data)
   if (session.user?.role !== 'ADMIN') {
     throw new Error('Admin access is required.')
@@ -64,12 +69,12 @@ export async function registerStudent(form) {
     studentCode: form.studentCode,
     busId: canonicalBusId(form.busId),
     routeId: 'ROUTE-CURRENT',
-  })
+  }, { skipAuth: true })
   return nativeSession(data.data)
 }
 
 export async function resumeStudentSession() {
-  const { data } = await backendApi.post('/auth/refresh', {})
+  const { data } = await backendApi.post('/auth/refresh', {}, { skipAuth: true })
   const session = nativeSession(data.data)
   if (session.user?.role !== 'STUDENT') {
     throw new Error('Student access is required.')
@@ -78,7 +83,7 @@ export async function resumeStudentSession() {
 }
 
 export async function resumeAdminSession() {
-  const { data } = await backendApi.post('/auth/refresh', {})
+  const { data } = await backendApi.post('/auth/refresh', {}, { skipAuth: true })
   const session = nativeSession(data.data)
   if (session.user?.role !== 'ADMIN') {
     throw new Error('Admin access is required.')
