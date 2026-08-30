@@ -122,10 +122,54 @@
   font-weight: 800;
 }
 
+.admin-shift-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+  border-radius: var(--admin-radius-lg);
+  padding: 6px;
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-soft);
+}
+
+.admin-shift-tabs button {
+  min-height: 62px;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--admin-muted);
+  text-align: left;
+  padding: 0 14px;
+}
+
+.admin-shift-tabs button.active {
+  background: var(--admin-ink);
+  color: var(--admin-brand);
+}
+
+.admin-shift-tabs strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.admin-shift-tabs span {
+  color: inherit;
+  font-size: 11px;
+  font-weight: 800;
+}
+
 .admin-btn-primary,
 .admin-btn-outline {
   width: 100%;
   min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   border-radius: 16px;
   padding: 0 16px;
   font-size: 16px;
@@ -163,6 +207,15 @@
   padding: 16px;
   background: var(--admin-surface);
   box-shadow: var(--admin-shadow-soft);
+}
+
+.admin-metric-card small {
+  display: block;
+  margin-top: 4px;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: none;
 }
 
 .admin-bus-id {
@@ -207,9 +260,53 @@
 }
 
 .admin-empty-state span,
+.admin-preset-header span,
 .admin-error-state p {
   color: var(--admin-muted);
   font-size: 12px;
+}
+
+.admin-management-grid {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-form-card {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius-md);
+  padding: 16px;
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-soft);
+}
+
+.admin-form-card h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 16px;
+}
+
+.admin-form-card .admin-btn-outline {
+  margin-top: 2px;
+  min-height: 46px;
+}
+
+.admin-form-card input,
+.admin-preset-name input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: var(--admin-radius-sm);
+  padding: 0 12px;
+  background: var(--admin-surface-muted);
+  color: var(--admin-ink);
+  outline: 0;
+  font-weight: 800;
 }
 
 .admin-preset-card {
@@ -272,7 +369,7 @@
 
 .admin-match-arena {
   position: relative;
-  min-height: 440px;
+  min-height: 470px;
   border: 1px solid var(--admin-line);
   border-radius: var(--admin-radius-md);
   padding: 20px 15px;
@@ -298,13 +395,13 @@
 .admin-workspace {
   position: relative;
   z-index: 2;
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(104px, 0.9fr) minmax(0, 1fr);
+  gap: 12px;
   height: 100%;
 }
 
 .admin-match-col {
-  width: 38%;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -329,6 +426,36 @@
   color: var(--admin-ink);
   font-size: 15px;
   font-weight: 800;
+}
+
+.admin-match-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-match-summary span,
+.admin-match-summary button {
+  min-height: 38px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  padding: 0 10px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.admin-match-summary button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--admin-ink);
 }
 
 .admin-match-btn.selected {
@@ -358,6 +485,16 @@
 .admin-track-layout {
   display: grid;
   gap: 15px;
+}
+
+.admin-track-layout .live-map {
+  min-height: 460px;
+}
+
+.admin-track-layout .google-live-map,
+.admin-track-layout .google-map-required,
+.admin-track-layout .google-map-error {
+  border-radius: var(--admin-radius-lg);
 }
 
 .admin-map-placeholder {
@@ -449,12 +586,17 @@
     padding: 16px 12px;
   }
 
-  .admin-match-col {
-    width: 42%;
-  }
-
   .admin-match-btn {
     font-size: 13px;
+  }
+
+  .admin-workspace {
+    grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .admin-match-summary button {
+    padding: 0 6px;
   }
 }
 
@@ -476,6 +618,10 @@
   }
 
   .admin-schedule-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-management-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -507,8 +653,12 @@
 
   .admin-track-layout {
     grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
     align-items: start;
+  }
+
+  .admin-track-layout .live-map {
+    min-height: 520px;
   }
 
   .admin-map-placeholder {

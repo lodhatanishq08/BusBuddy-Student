@@ -118,27 +118,44 @@ export async function logoutSession() {
 }
 
 export async function loadAdminDashboard() {
-  const [buses, drivers, assignments, routes, stops, trips] = await Promise.all([
-    fetchData('/buses'),
-    fetchData('/drivers'),
-    fetchData('/assignments'),
-    fetchData('/routes'),
-    fetchData('/stops'),
-    fetchData('/trips'),
-  ])
-  const locations = await Promise.all(
-    buses.map((bus) => fetchData(`/buses/${encodeURIComponent(bus.busId)}/location`).catch(() => null)),
-  )
+  return fetchData('/admin/dashboard')
+}
 
-  return {
-    buses,
-    drivers,
-    assignments,
-    routes,
-    stops,
-    trips,
-    locations: locations.filter(Boolean),
-  }
+export async function createAdminBus(form) {
+  const { data } = await backendApi.post('/admin/buses', {
+    displayNumber: form.displayNumber,
+    displayName: form.displayName,
+    routeId: form.routeId || 'ROUTE-CURRENT',
+  })
+  return data.data
+}
+
+export async function createAdminDriver(form) {
+  const { data } = await backendApi.post('/admin/drivers', {
+    displayName: form.displayName,
+    email: form.email,
+    password: form.password,
+  })
+  return data.data
+}
+
+export async function saveAdminSchedules(shift, schedules) {
+  const { data } = await backendApi.patch('/admin/schedules', { shift, schedules })
+  return data.data
+}
+
+export async function createAssignmentPreset(form) {
+  const { data } = await backendApi.post('/admin/assignment-presets', {
+    name: form.name,
+    shift: form.shift,
+    matches: form.matches,
+  })
+  return data.data
+}
+
+export async function activateAssignmentPreset(presetId) {
+  const { data } = await backendApi.post(`/admin/assignment-presets/${encodeURIComponent(presetId)}/activate`, {})
+  return data.data
 }
 
 export async function getBackendAuthToken(forceRefresh = false) {
