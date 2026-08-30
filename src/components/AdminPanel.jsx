@@ -193,21 +193,23 @@ export function AdminPanel({ session, onLogout }) {
 
 function ScheduleScreen({ buses, times, onChange, onSave }) {
   return (
-    <div className="admin-screen active">
+    <div className="admin-screen admin-schedule-screen active">
       <h2 className="admin-screen-title">Schedule Time</h2>
       <p className="admin-screen-sub">Set auto-start times for the entire fleet.</p>
 
-      {buses.map((bus) => (
-        <label className="admin-metric-card" key={bus.busId}>
-          <span className="admin-bus-id">{busLabel(bus)}</span>
-          <input
-            type="time"
-            className="admin-native-input"
-            value={times[bus.busId] || ''}
-            onChange={(event) => onChange((current) => ({ ...current, [bus.busId]: event.target.value }))}
-          />
-        </label>
-      ))}
+      <div className="admin-schedule-grid">
+        {buses.map((bus) => (
+          <label className="admin-metric-card" key={bus.busId}>
+            <span className="admin-bus-id">{busLabel(bus)}</span>
+            <input
+              type="time"
+              className="admin-native-input"
+              value={times[bus.busId] || ''}
+              onChange={(event) => onChange((current) => ({ ...current, [bus.busId]: event.target.value }))}
+            />
+          </label>
+        ))}
+      </div>
 
       <button className="admin-btn-primary" type="button" onClick={onSave}>
         Save Schedule
@@ -222,7 +224,7 @@ function AssignScreen(props) {
   }
 
   return (
-    <div className="admin-screen active">
+    <div className="admin-screen admin-assign-screen active">
       <h2 className="admin-screen-title">Driver Presets</h2>
       <p className="admin-screen-sub">Load or create driver assignments.</p>
 
@@ -286,7 +288,7 @@ function MatchMaker({
   onCloseMatchMaker,
 }) {
   return (
-    <div className="admin-screen active">
+    <div className="admin-screen admin-match-screen active">
       <h2 className="admin-screen-title">Link Drivers</h2>
       <p className="admin-screen-sub">Tap a bus, then tap a driver.</p>
 
@@ -344,7 +346,7 @@ function MatchMaker({
 
 function TrackScreen({ buses, selectedBusId, selectedLocation, activeTrip, onBusChange }) {
   return (
-    <div className="admin-screen active">
+    <div className="admin-screen admin-track-screen active">
       <h2 className="admin-screen-title">Live Tracking</h2>
       <p className="admin-screen-sub">Monitor active routes.</p>
 
@@ -356,20 +358,22 @@ function TrackScreen({ buses, selectedBusId, selectedLocation, activeTrip, onBus
         </select>
       </div>
 
-      <div className="admin-map-placeholder">
-        <LocateFixed size={24} />
-        <span>{selectedLocation ? `${selectedLocation.latitude.toFixed(5)}, ${selectedLocation.longitude.toFixed(5)}` : 'No live location yet'}</span>
-      </div>
-
-      <div className="admin-preset-card">
-        <div className="admin-preset-header">
-          <div className="admin-preset-title">{busLabel(selectedBusId)}</div>
-          <span className="admin-activate-btn">{activeTrip ? 'Active Trip' : 'Waiting'}</span>
+      <div className="admin-track-layout">
+        <div className="admin-map-placeholder">
+          <LocateFixed size={24} />
+          <span>{selectedLocation ? `${selectedLocation.latitude.toFixed(5)}, ${selectedLocation.longitude.toFixed(5)}` : 'No live location yet'}</span>
         </div>
-        <div className="admin-preset-details">
-          <p>Trip: {activeTrip?.tripId || 'No active trip'}</p>
-          <p>Status: {selectedLocation?.status || 'No location'}</p>
-          <p>Updated: {selectedLocation?.receivedAt ? new Date(selectedLocation.receivedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Not available'}</p>
+
+        <div className="admin-preset-card admin-track-card">
+          <div className="admin-preset-header">
+            <div className="admin-preset-title">{busLabel(selectedBusId)}</div>
+            <span className="admin-activate-btn">{activeTrip ? 'Active Trip' : 'Waiting'}</span>
+          </div>
+          <div className="admin-preset-details">
+            <p>Trip: {activeTrip?.tripId || 'No active trip'}</p>
+            <p>Status: {selectedLocation?.status || 'No location'}</p>
+            <p>Updated: {selectedLocation?.receivedAt ? new Date(selectedLocation.receivedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Not available'}</p>
+          </div>
         </div>
       </div>
     </div>
