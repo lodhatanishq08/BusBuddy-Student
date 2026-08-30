@@ -227,13 +227,25 @@
 
 .admin-native-input {
   width: min(100%, 220px);
-  min-height: 43px;
+  min-height: 48px;
   border: 1px solid var(--admin-line-strong);
   border-radius: var(--admin-radius-sm);
   padding: 0 12px;
   background: var(--admin-surface-muted);
   color: var(--admin-ink);
   font-weight: 700;
+}
+
+.admin-metric-card .admin-native-input {
+  flex: 0 0 220px;
+  width: 220px;
+  max-width: 100%;
+  height: 48px;
+  min-height: 48px;
+  line-height: 48px;
+  text-align: center;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .admin-schedule-grid {
@@ -577,8 +589,14 @@
     flex-direction: column;
   }
 
-  .admin-native-input {
+  .admin-native-input,
+  .admin-metric-card .admin-native-input {
+    flex-basis: auto;
     width: 100%;
+    height: 52px;
+    min-height: 52px;
+    line-height: 52px;
+    font-size: 16px;
   }
 
   .admin-match-arena {
