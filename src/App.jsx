@@ -16,13 +16,18 @@ import {
   WifiOff,
 } from 'lucide-react'
 import {
+  loginAdmin,
   loginStudent,
+  getCurrentPrincipal,
+  logoutSession,
   logoutStudent,
+  resumeAdminSession,
   registerStudent,
   resumeStudentSession,
   saveStudentPreferences,
   setAuthToken,
 } from './services/api'
+import { AdminPanel } from './components/AdminPanel'
 import { formatEtaLabel, getArrivalWindow } from './utils/eta'
 import { useBusTracker } from './hooks/useBusTracker'
 const LiveRouteMap = lazy(() =>
@@ -33,17 +38,25 @@ const busNumbers = ['9', '10', '11', '12', '13']
 const MarkLocationMap = lazy(() =>
   import('./components/MarkLocationMap').then((module) => ({ default: module.MarkLocationMap })),
 )
+const studentSessionKey = 'busbuddy.session'
+const adminSessionKey = 'busbuddy.admin.session'
 
-const savedSession = (() => {
+const savedSession = readStoredSession(studentSessionKey)
+const savedAdminSession = readStoredSession(adminSessionKey)
+const initialRoute = window.location.pathname.startsWith('/admin') ? 'admin' : 'student'
+
+if (initialRoute === 'admin' && savedAdminSession?.token) {
+  setAuthToken(savedAdminSession.token)
+} else if (savedSession?.token) {
+  setAuthToken(savedSession.token)
+}
+
+function readStoredSession(key) {
   try {
-    return JSON.parse(localStorage.getItem('busbuddy.session'))
+    return JSON.parse(localStorage.getItem(key))
   } catch {
     return null
   }
-})()
-
-if (savedSession?.token) {
-  setAuthToken(savedSession.token)
 }
 
 function savedBusId(session) {
@@ -51,6 +64,31 @@ function savedBusId(session) {
 }
 
 function App() {
+  const [route, setRoute] = useState(initialRoute)
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setRoute(window.location.pathname.startsWith('/admin') ? 'admin' : 'student')
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  const navigateTo = useCallback((nextRoute) => {
+    const nextPath = nextRoute === 'admin' ? '/admin' : '/'
+    window.history.pushState({}, '', nextPath)
+    setRoute(nextRoute)
+  }, [])
+
+  if (route === 'admin') {
+    return <AdminApp onGoStudent={() => navigateTo('student')} />
+  }
+
+  return <StudentApp onGoAdmin={() => navigateTo('admin')} />
+}
+
+function StudentApp({ onGoAdmin }) {
   const [session, setSession] = useState(savedSession)
   const [student, setStudent] = useState(savedSession?.student ?? null)
   const [selectedBusId, setSelectedBusId] = useState(savedBusId(savedSession))
@@ -83,7 +121,7 @@ function App() {
     setSession(nextSession)
     setStudent(nextSession.student)
     setAuthToken(nextSession.token)
-    localStorage.setItem('busbuddy.session', JSON.stringify(nextSession))
+    localStorage.setItem(studentSessionKey, JSON.stringify(nextSession))
   }, [])
 
   useEffect(() => {
@@ -104,7 +142,7 @@ function App() {
           setSelectedBusId(savedBusId(savedSession))
           return
         }
-        localStorage.removeItem('busbuddy.session')
+        localStorage.removeItem(studentSessionKey)
         setAuthToken(null)
         setSession(null)
         setStudent(null)
@@ -142,7 +180,7 @@ function App() {
 
   const handleLogout = async () => {
     await logoutStudent()
-    localStorage.removeItem('busbuddy.session')
+    localStorage.removeItem(studentSessionKey)
     setAuthToken(null)
     setSession(null)
     setStudent(null)
@@ -160,6 +198,7 @@ function App() {
         authMode={authMode}
         onAuthModeChange={setAuthMode}
         onSubmit={handleAuth}
+        onGoAdmin={onGoAdmin}
       />
     )
   }
@@ -217,6 +256,88 @@ function App() {
   )
 }
 
+function AdminApp({ onGoStudent }) {
+  const [session, setSession] = useState(null)
+  const [authRestoring, setAuthRestoring] = useState(true)
+
+  const persistSession = useCallback((nextSession) => {
+    setSession(nextSession)
+    setAuthToken(nextSession.token)
+    localStorage.setItem(adminSessionKey, JSON.stringify(nextSession))
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    if (savedAdminSession?.token) {
+      setAuthToken(savedAdminSession.token)
+    }
+
+    async function restoreAdminSession() {
+      if (savedAdminSession?.token) {
+        setAuthToken(savedAdminSession.token)
+        const principal = await getCurrentPrincipal()
+        if (principal.role === 'ADMIN') {
+          setSession(savedAdminSession)
+          return
+        }
+      }
+
+      const nextSession = await resumeAdminSession()
+      persistSession(nextSession)
+    }
+
+    restoreAdminSession()
+      .then(() => {
+        if (cancelled) return
+      })
+      .catch(() => {
+        if (cancelled) return
+        localStorage.removeItem(adminSessionKey)
+        setAuthToken(null)
+        setSession(null)
+      })
+      .finally(() => {
+        if (!cancelled) setAuthRestoring(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [persistSession])
+
+  const handleAdminAuth = async (form) => {
+    const nextSession = await loginAdmin(form)
+    persistSession(nextSession)
+  }
+
+  const handleAdminLogout = async () => {
+    await logoutSession()
+    localStorage.removeItem(adminSessionKey)
+    setAuthToken(null)
+    setSession(null)
+  }
+
+  if (authRestoring && !session) {
+    return <RestoreScreen />
+  }
+
+  if (!session || session.user?.role !== 'ADMIN') {
+    return (
+      <AuthScreen
+        accountType="admin"
+        authMode="login"
+        onAuthModeChange={() => {}}
+        onSubmit={handleAdminAuth}
+        onGoStudent={onGoStudent}
+        allowRegister={false}
+      />
+    )
+  }
+
+  return <AdminPanel session={session} onLogout={handleAdminLogout} />
+}
+
 function RestoreScreen() {
   return (
     <main className="auth-screen">
@@ -232,7 +353,15 @@ function RestoreScreen() {
   )
 }
 
-function AuthScreen({ authMode, onAuthModeChange, onSubmit }) {
+function AuthScreen({
+  accountType = 'student',
+  authMode,
+  onAuthModeChange,
+  onSubmit,
+  onGoAdmin,
+  onGoStudent,
+  allowRegister = true,
+}) {
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -268,10 +397,28 @@ function AuthScreen({ authMode, onAuthModeChange, onSubmit }) {
         </div>
         <p>BUS COLLEGE</p>
         <h1>TRACKER</h1>
-        <span>Live pickup visibility for students</span>
+        <span>{accountType === 'admin' ? 'Fleet operations and route control' : 'Live pickup visibility for students'}</span>
       </section>
 
       <form className="auth-card" onSubmit={submit}>
+        <div className="segmented account-options" role="tablist" aria-label="Login option">
+          <button
+            type="button"
+            className={accountType === 'student' ? 'active' : ''}
+            onClick={onGoStudent}
+          >
+            Login as Student
+          </button>
+          <button
+            type="button"
+            className={accountType === 'admin' ? 'active' : ''}
+            onClick={onGoAdmin}
+          >
+            Login as Admin
+          </button>
+        </div>
+
+        {allowRegister && (
         <div className="segmented" role="tablist" aria-label="Authentication mode">
           <button
             type="button"
@@ -288,8 +435,9 @@ function AuthScreen({ authMode, onAuthModeChange, onSubmit }) {
             Register
           </button>
         </div>
+        )}
 
-        {authMode === 'register' && (
+        {allowRegister && authMode === 'register' && (
           <label>
             Name
             <input name="name" value={form.name} onChange={updateField} placeholder="Aarav Sharma" />
@@ -303,7 +451,7 @@ function AuthScreen({ authMode, onAuthModeChange, onSubmit }) {
             type="email"
             value={form.email}
             onChange={updateField}
-            placeholder="student@college.edu"
+            placeholder={accountType === 'admin' ? 'admin@college.edu' : 'student@college.edu'}
             required
           />
         </label>
@@ -320,7 +468,7 @@ function AuthScreen({ authMode, onAuthModeChange, onSubmit }) {
           />
         </label>
 
-        {authMode === 'register' && (
+        {allowRegister && authMode === 'register' && (
           <div className="input-grid">
             <label>
               Student code
@@ -348,7 +496,7 @@ function AuthScreen({ authMode, onAuthModeChange, onSubmit }) {
 
         <button className="primary-button" type="submit" disabled={loading}>
           {loading ? <RefreshCw className="spin" size={18} /> : <ShieldCheck size={18} />}
-          {authMode === 'login' ? 'Continue' : 'Create account'}
+          {accountType === 'admin' ? 'Continue to Admin' : authMode === 'login' ? 'Continue' : 'Create account'}
         </button>
       </form>
     </main>

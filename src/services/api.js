@@ -37,7 +37,23 @@ export async function loginStudent(form) {
     email: form.email,
     password: form.password,
   })
-  return nativeSession(data.data)
+  const session = nativeSession(data.data)
+  if (session.user?.role !== 'STUDENT') {
+    throw new Error('Use the Admin login option for this account.')
+  }
+  return session
+}
+
+export async function loginAdmin(form) {
+  const { data } = await backendApi.post('/auth/login', {
+    email: form.email,
+    password: form.password,
+  })
+  const session = nativeSession(data.data)
+  if (session.user?.role !== 'ADMIN') {
+    throw new Error('Admin access is required.')
+  }
+  return session
 }
 
 export async function registerStudent(form) {
@@ -54,7 +70,25 @@ export async function registerStudent(form) {
 
 export async function resumeStudentSession() {
   const { data } = await backendApi.post('/auth/refresh', {})
-  return nativeSession(data.data)
+  const session = nativeSession(data.data)
+  if (session.user?.role !== 'STUDENT') {
+    throw new Error('Student access is required.')
+  }
+  return session
+}
+
+export async function resumeAdminSession() {
+  const { data } = await backendApi.post('/auth/refresh', {})
+  const session = nativeSession(data.data)
+  if (session.user?.role !== 'ADMIN') {
+    throw new Error('Admin access is required.')
+  }
+  return session
+}
+
+export async function getCurrentPrincipal() {
+  const { data } = await backendApi.get('/auth/me')
+  return data.data
 }
 
 export async function saveStudentPreferences(updates) {
@@ -70,6 +104,35 @@ export async function saveStudentPreferences(updates) {
 export async function logoutStudent() {
   await backendApi.post('/auth/logout', {}).catch(() => {})
   setAuthToken(null)
+}
+
+export async function logoutSession() {
+  await backendApi.post('/auth/logout', {}).catch(() => {})
+  setAuthToken(null)
+}
+
+export async function loadAdminDashboard() {
+  const [buses, drivers, assignments, routes, stops, trips] = await Promise.all([
+    fetchData('/buses'),
+    fetchData('/drivers'),
+    fetchData('/assignments'),
+    fetchData('/routes'),
+    fetchData('/stops'),
+    fetchData('/trips'),
+  ])
+  const locations = await Promise.all(
+    buses.map((bus) => fetchData(`/buses/${encodeURIComponent(bus.busId)}/location`).catch(() => null)),
+  )
+
+  return {
+    buses,
+    drivers,
+    assignments,
+    routes,
+    stops,
+    trips,
+    locations: locations.filter(Boolean),
+  }
 }
 
 export async function getBackendAuthToken(forceRefresh = false) {
@@ -93,6 +156,11 @@ function nativeSession(data) {
     tokenExpiresInSeconds: data.accessTokenExpiresInSeconds,
     refreshTokenExpiresAt: data.refreshTokenExpiresAt,
   }
+}
+
+async function fetchData(path) {
+  const { data } = await backendApi.get(path)
+  return data.data
 }
 
 function canonicalBusId(busId) {
