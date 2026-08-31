@@ -32,6 +32,7 @@ import {
   saveAdminSchedules,
   updateAdminUserStatus as updateUserStatusRequest,
   uploadStudentWhitelist,
+  userFriendlyErrorMessage,
 } from '../services/api'
 import './admin.css'
 
@@ -100,7 +101,8 @@ export function AdminPanel({ session, onLogout }) {
         setWhitelist(nextWhitelist)
       }
     } catch (loadError) {
-      setError(loadError.message || 'Admin data could not be loaded.')
+      console.warn('BusBuddy admin data failed to load', loadError)
+      setError(userFriendlyErrorMessage(loadError, 'Admin data could not be loaded. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -129,7 +131,8 @@ export function AdminPanel({ session, onLogout }) {
       await refreshDashboard()
       setNotice(successMessage)
     } catch (actionError) {
-      setError(actionError.response?.data?.error?.message || actionError.message || 'Admin action failed.')
+      console.warn('BusBuddy admin action failed', actionError)
+      setError(userFriendlyErrorMessage(actionError, 'Admin action failed. Please try again.'))
     } finally {
       setSaving(false)
     }

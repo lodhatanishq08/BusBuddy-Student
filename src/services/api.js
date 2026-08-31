@@ -122,6 +122,36 @@ export async function logoutSession() {
   setAuthToken(null)
 }
 
+export function userFriendlyErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
+  const apiError = error?.response?.data?.error
+  const code = String(apiError?.code || error?.code || '').toUpperCase()
+  const status = Number(error?.response?.status || 0)
+  const rawMessage = apiError?.message || error?.response?.data?.message || error?.message || ''
+
+  if (status === 401 || code.includes('AUTH') || code.includes('TOKEN')) {
+    return 'Your session has expired. Please sign in again.'
+  }
+
+  if (status === 403 || code.includes('FORBIDDEN') || code.includes('UNAUTHORIZED')) {
+    return 'You do not have permission to do that.'
+  }
+
+  if (status === 404 || code.includes('NOT_FOUND')) {
+    return 'The requested information is not available right now.'
+  }
+
+  if (status >= 500) {
+    return 'BusBuddy is having trouble right now. Please try again shortly.'
+  }
+
+  if (error?.request && !error?.response) {
+    return 'We could not reach BusBuddy. Check your internet connection and try again.'
+  }
+
+  if (rawMessage && !looksTechnical(rawMessage)) return rawMessage
+  return fallback
+}
+
 export async function loadAdminDashboard() {
   return fetchData('/admin/dashboard')
 }
@@ -248,7 +278,7 @@ function resolveBackendBaseUrl() {
   if (configured) return stripApiSuffix(configured)
 
   if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-    throw new Error('VITE_API_BASE_URL is not configured for this deployment. Set it to your Render backend URL and redeploy the Student PWA.')
+    throw new Error('BusBuddy is not configured for this app.')
   }
 
   return 'http://localhost:3000'
@@ -256,4 +286,8 @@ function resolveBackendBaseUrl() {
 
 function stripApiSuffix(value) {
   return value.replace(/\/+$/, '').replace(/\/api\/v1$/i, '').replace(/\/api$/i, '')
+}
+
+function looksTechnical(message) {
+  return /websocket|vite_|cors|render|backend|\/api|\/ws|jwt|token|request failed|status code|route not found|internal server|failed to fetch|network error|database|postgres|mongo|sql|undefined|null/i.test(message)
 }

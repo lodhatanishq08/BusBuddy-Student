@@ -52,7 +52,7 @@ class BusBuddyRealtimeClient {
   connect(forceTokenRefresh = false) {
     if (this.closedByClient || this.socket || !this.activeBusId) return
     if (typeof WebSocket === 'undefined') {
-      this.emitError(new Error('WebSocket is not available in this browser.'))
+      this.emitError(new Error('Live updates are not available in this browser.'))
       return
     }
 
@@ -64,7 +64,7 @@ class BusBuddyRealtimeClient {
       try {
         const authToken = await backendAuthToken(forceTokenRefresh)
         if (!authToken) {
-          this.emitError(new Error('Sign in again to authenticate the BusBuddy live connection.'))
+          this.emitError(new Error('Your session has expired. Please sign in again.'))
           socket.close(closeAuthRequired, 'Authentication required')
           return
         }
@@ -89,7 +89,7 @@ class BusBuddyRealtimeClient {
 
     socket.addEventListener('message', (event) => this.handleMessage(event.data))
     socket.addEventListener('close', () => this.handleClose(socket))
-    socket.addEventListener('error', () => this.emitError(new Error('BusBuddy WebSocket connection failed.')))
+    socket.addEventListener('error', () => this.emitError(new Error('Live location connection failed.')))
   }
 
   async loadInitialState(busId, routeId) {
@@ -123,7 +123,9 @@ class BusBuddyRealtimeClient {
 
     if (message.type === 'error') {
       const code = message.payload?.code || 'UNKNOWN'
-      this.emitError(new Error(message.payload?.message || `BusBuddy realtime error: ${code}`))
+      this.emitError(new Error(code === 'AUTH_INVALID' || code === 'AUTH_EXPIRED'
+        ? 'Your session has expired. Please sign in again.'
+        : 'Live location is temporarily unavailable.'))
       if (code === 'AUTH_INVALID' || code === 'AUTH_EXPIRED') {
         this.reconnect(true)
       }
@@ -221,7 +223,7 @@ async function fetchData(path) {
   if (token) headers.Authorization = `Bearer ${token}`
 
   const response = await fetch(`${apiBaseUrl}${path}`, { headers })
-  if (!response.ok) throw new Error(`BusBuddy API request failed with ${response.status}.`)
+  if (!response.ok) throw new Error('Live location could not be loaded.')
   const body = await response.json()
   return body.data
 }
@@ -272,7 +274,7 @@ function wsUrlFromApiBase(baseUrl) {
     return url.toString()
   } catch {
     if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-      throw new Error('VITE_WS_URL is not configured for this deployment. Set it to your Render backend WebSocket URL and redeploy the Student PWA.')
+      throw new Error('Live location is not configured for this app.')
     }
 
     return 'ws://localhost:3000/ws'
@@ -284,7 +286,7 @@ function resolveBackendBaseUrl() {
   if (configured) return stripApiSuffix(configured)
 
   if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-    throw new Error('VITE_API_BASE_URL is not configured for this deployment. Set it to your Render backend URL and redeploy the Student PWA.')
+    throw new Error('BusBuddy is not configured for this app.')
   }
 
   return 'http://localhost:3000'

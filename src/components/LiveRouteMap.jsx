@@ -28,8 +28,8 @@ function GoogleMapsConfigRequired({ connected, trackingState }) {
         {trackingState?.label || 'Config missing'}
       </div>
       <div className="map-required-copy">
-        <strong>Google Maps API key required</strong>
-        <span>Add `VITE_GOOGLE_MAPS_API_KEY` in `.env`, then restart `npm run dev`.</span>
+        <strong>Map is unavailable</strong>
+        <span>Please try again later.</span>
       </div>
     </div>
   )
@@ -103,7 +103,8 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
         })
         setMapReady(true)
       } catch (error) {
-        setMapError(error.message || 'Google Maps failed to load.')
+        console.warn('BusBuddy map failed to load', error)
+        setMapError('Please try again later.')
       }
     }
 
@@ -187,7 +188,7 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
         if (status !== google.maps.DirectionsStatus.OK || !result?.routes?.length) {
           directionsRef.current.renderer.setDirections({ routes: [] })
           setRouteInfo(null)
-          setRouteError(`Route unavailable: ${status}`)
+          setRouteError('Route details are unavailable right now.')
           return
         }
 
@@ -208,7 +209,7 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
   if (mapError) {
     return (
       <div className="live-map google-map-error">
-        <strong>Google Maps could not load</strong>
+        <strong>Map could not load</strong>
         <span>{mapError}</span>
       </div>
     )

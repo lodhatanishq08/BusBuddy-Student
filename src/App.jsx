@@ -30,6 +30,7 @@ import {
   resumeStudentSession,
   saveStudentPreferences,
   setAuthToken,
+  userFriendlyErrorMessage,
 } from './services/api'
 import { AdminPanel } from './components/AdminPanel'
 import { formatEtaLabel, getArrivalWindow } from './utils/eta'
@@ -705,7 +706,7 @@ function TrackView({
       </button>
 
       {hasBusLocation ? (
-        <Suspense fallback={<div className="live-map map-loading">Loading Google Maps...</div>}>
+        <Suspense fallback={<div className="live-map map-loading">Loading map...</div>}>
           <LiveRouteMap bus={bus} targetStop={targetStop} connected={connected} trackingState={trackingState} />
         </Suspense>
       ) : (
@@ -801,7 +802,7 @@ function StopManager({ student, targetStop, onSave }) {
         <h3>Marked Location</h3>
       </div>
 
-      <Suspense fallback={<div className="mark-map-shell map-loading">Loading Google Maps...</div>}>
+      <Suspense fallback={<div className="mark-map-shell map-loading">Loading map...</div>}>
         <MarkLocationMap
           currentLocation={customPin}
           currentAlias={alias}
@@ -889,15 +890,8 @@ function displayBusId(busId) {
 }
 
 function authErrorMessage(error) {
-  const apiError = error.response?.data?.error
-  if (apiError?.message) return apiError.message
-  if (error.response?.data?.message) return error.response.data.message
-
-  if (error.request && !error.response) {
-    return 'Backend cannot be reached. Check VITE_API_BASE_URL, Render backend status, and backend CORS_ORIGINS.'
-  }
-
-  return error.message || 'Authentication failed'
+  console.warn('BusBuddy auth failed', error)
+  return userFriendlyErrorMessage(error, 'Sign in failed. Please check your details and try again.')
 }
 
 export default App

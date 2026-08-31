@@ -20,7 +20,7 @@ export class AppErrorBoundary extends Component {
         <main className="fatal-screen">
           <section>
             <strong>BusBuddy could not start</strong>
-            <span>{this.state.error.message}</span>
+            <span>Please reload the app. If this keeps happening, contact BusBuddy support.</span>
             <button type="button" onClick={() => window.location.reload()}>
               Reload app
             </button>

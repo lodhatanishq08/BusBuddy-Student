@@ -62,7 +62,8 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
         searchSessionRef.current = new places.AutocompleteSessionToken()
         setMapReady(true)
       } catch (error) {
-        setMapError(error.message || 'Google Maps failed to load.')
+        console.warn('BusBuddy marked-location map failed to load', error)
+        setMapError('Please try again later.')
       }
     }
 
@@ -169,8 +170,8 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
     return (
       <div className="mark-map-shell google-map-required">
         <div className="map-required-copy">
-          <strong>Google Maps API key required</strong>
-          <span>Add `VITE_GOOGLE_MAPS_API_KEY` in `.env`, then restart the app.</span>
+          <strong>Map is unavailable</strong>
+          <span>Please try again later.</span>
         </div>
       </div>
     )
@@ -179,7 +180,7 @@ export function MarkLocationMap({ currentLocation, currentAlias, onConfirm, savi
   if (mapError) {
     return (
       <div className="mark-map-shell google-map-error">
-        <strong>Google Maps could not load</strong>
+        <strong>Map could not load</strong>
         <span>{mapError}</span>
       </div>
     )

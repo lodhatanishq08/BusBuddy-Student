@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { userFriendlyErrorMessage } from '../services/api'
 import { subscribeToBackendRealtime } from '../services/busbuddyRealtime'
 import { calculateEtaMinutes, normalizeLiveBus, normalizeRoute, timeAgo } from '../utils/eta'
 
@@ -8,7 +9,7 @@ const initialTrackingState = {
   code: 'waiting',
   label: 'Waiting',
   title: 'Waiting for live location',
-  message: 'Listening for the assigned bus location from BusBuddy.',
+  message: 'Checking the assigned bus location.',
 }
 
 export function useBusTracker(student, selectedBusId) {
@@ -54,7 +55,7 @@ export function useBusTracker(student, selectedBusId) {
 
     const unsubscribers = []
 
-    const handleLocation = (location, source) => {
+    const handleLocation = (location) => {
       const nextBus = normalizeLiveBus({ ...location, busId: activeBusId })
       if (!Number.isFinite(nextBus.lat) || !Number.isFinite(nextBus.lng)) {
         setConnected(false)
@@ -62,7 +63,7 @@ export function useBusTracker(student, selectedBusId) {
           code: 'invalid_location_data',
           label: 'Invalid data',
           title: `Invalid location data for bus ${activeBusId}`,
-          message: 'The BusBuddy backend location payload must contain numeric latitude and longitude fields.',
+          message: 'The latest location update was incomplete. Please refresh in a moment.',
         })
         return
       }
@@ -70,13 +71,13 @@ export function useBusTracker(student, selectedBusId) {
       hasPrimaryLocation = true
       window.clearTimeout(noDataTimer)
       setBus((current) => ({ ...current, ...nextBus }))
-      setTrackingState(stateForLiveBus(nextBus, location, activeBusId, source))
+      setTrackingState(stateForLiveBus(nextBus, location, activeBusId))
       setConnected(isBusLive(nextBus, location))
     }
 
     const sharedHandlers = (source) => ({
       onLocation(location) {
-        handleLocation(location, source)
+        handleLocation(location)
       },
       onBus(nextBus) {
         setBus((current) => ({
@@ -97,11 +98,9 @@ export function useBusTracker(student, selectedBusId) {
         setConnected(false)
         setTrackingState({
           code: 'backend_error',
-          label: 'Network error',
-          title: 'BusBuddy backend connection failed',
-          message:
-            error.message ||
-            'Check internet connection, sign in again, and verify the BusBuddy API/WebSocket URLs.',
+          label: 'Connection issue',
+          title: 'Live location is temporarily unavailable',
+          message: userFriendlyErrorMessage(error, 'We could not load the bus location. Please try again.'),
         })
       },
     })
@@ -144,16 +143,16 @@ function isBusLive(bus, rawLocation) {
   return rawStatus !== 'offline' && rawStatus !== 'stale' && Number.isFinite(ageMs) && ageMs <= liveStaleMs
 }
 
-function stateForLiveBus(bus, rawLocation, busId, source) {
+function stateForLiveBus(bus, rawLocation, busId) {
   const ageMs = Date.now() - bus.updatedAt
   const rawStatus = String(rawLocation.status || '').toLowerCase()
 
   if (rawStatus === 'offline') {
     return {
       code: 'driver_offline',
-      label: 'Driver offline',
-      title: `Driver app is offline for bus ${busId}`,
-      message: 'The last location exists, but the driver app marked this bus offline. Start the route from the driver app.',
+      label: 'Location paused',
+      title: `Bus ${busId} is not sharing location`,
+      message: 'Live location is not available right now. Please check again shortly.',
     }
   }
 
@@ -162,7 +161,7 @@ function stateForLiveBus(bus, rawLocation, busId, source) {
       code: 'stale_location',
       label: 'Weak signal',
       title: `Location signal is stale for bus ${busId}`,
-      message: 'The student app has not received a fresh driver update in the last 2 minutes. Check driver phone internet, GPS permission, and battery restrictions.',
+      message: 'The latest bus update is old. It may refresh when the driver has signal again.',
     }
   }
 
@@ -170,7 +169,7 @@ function stateForLiveBus(bus, rawLocation, busId, source) {
     code: 'live',
     label: 'Live',
     title: `Bus ${busId} is live`,
-    message: 'Receiving live BusBuddy backend location updates.',
+    message: 'Bus location is updating now.',
   }
 }
 
@@ -182,7 +181,7 @@ function labelForStatus(status) {
   if (status === 'ACTIVE') return 'EN ROUTE'
   if (status === 'EN_ROUTE') return 'EN ROUTE'
   if (status === 'NO_DATA') return 'NO LIVE DATA'
-  if (status === 'OFFLINE') return 'DRIVER OFFLINE'
+  if (status === 'OFFLINE') return 'LOCATION PAUSED'
   return 'WAITING FOR DRIVER'
 }
 
@@ -201,9 +200,9 @@ function normalizeDisplayBusId(busId) {
 }
 
 function waitingMessage(busId) {
-  return `Listening to the BusBuddy backend WebSocket for bus ${busId}.`
+  return `Checking live location for bus ${busId}.`
 }
 
 function noDataMessage(busId) {
-  return `The BusBuddy backend has no usable live data for bus ${busId}. Start the route in the driver app and confirm the WebSocket is connected.`
+  return `No live location is available for bus ${busId} right now. It may appear when the shift starts.`
 }
