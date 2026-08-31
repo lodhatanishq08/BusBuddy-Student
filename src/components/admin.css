@@ -415,9 +415,18 @@
   font-weight: 900;
 }
 
-.admin-user-actions button:disabled {
+.admin-user-actions .admin-status-toggle.selected {
   background: var(--admin-brand);
   color: var(--admin-ink);
+}
+
+.admin-user-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.admin-user-actions .admin-status-toggle.selected:disabled {
+  opacity: 1;
 }
 
 .admin-user-actions .admin-danger-icon {
@@ -426,6 +435,19 @@
   border-color: rgba(220, 38, 38, 0.26);
   background: #fef2f2;
   color: var(--danger);
+}
+
+.admin-current-account {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  padding: 0 10px;
+  background: var(--admin-surface-muted);
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-weight: 900;
 }
 
 .admin-reset-form input {

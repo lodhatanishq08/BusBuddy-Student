@@ -617,16 +617,31 @@ function UserManagementScreen({
               <strong>{user.email}</strong>
               <span>{roleLabel(user.role)} / {statusLabel(user)}</span>
             </div>
-            <div className="admin-user-actions">
-              {['ACTIVE', 'BANNED'].map((status) => (
-                <button type="button" key={status} onClick={() => onUpdateStatus(user.userId, status)} disabled={saving || user.userId === currentUserId || normalizedStatus(user) === status}>
-                  {status}
+            {user.userId === currentUserId ? (
+              <div className="admin-user-actions">
+                <span className="admin-current-account">Current account</span>
+              </div>
+            ) : (
+              <div className="admin-user-actions">
+                {['ACTIVE', 'BANNED'].map((status) => {
+                  const selected = normalizedStatus(user) === status
+                  return (
+                    <button
+                      className={`admin-status-toggle ${selected ? 'selected' : ''}`}
+                      type="button"
+                      key={status}
+                      onClick={() => onUpdateStatus(user.userId, status)}
+                      disabled={saving || selected}
+                    >
+                      {status}
+                    </button>
+                  )
+                })}
+                <button className="admin-danger-icon" type="button" onClick={() => onDeleteUser(user.userId)} disabled={saving} aria-label={`Delete ${user.email}`} title="Delete user">
+                  <Trash2 size={16} />
                 </button>
-              ))}
-              <button className="admin-danger-icon" type="button" onClick={() => onDeleteUser(user.userId)} disabled={saving || user.userId === currentUserId} aria-label={`Delete ${user.email}`} title="Delete user">
-                <Trash2 size={16} />
-              </button>
-            </div>
+              </div>
+            )}
             <form className="admin-reset-form" onSubmit={(event) => onResetPassword(event, user.userId)}>
               <input name="password" type="password" placeholder={t.newPassword} minLength={8} required />
               <button type="submit" disabled={saving}>
