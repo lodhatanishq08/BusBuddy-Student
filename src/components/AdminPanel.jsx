@@ -341,11 +341,14 @@ export function AdminPanel({ session, onLogout }) {
                 whitelist={whitelist}
                 roleFilter={userRoleFilter}
                 adminForm={adminUserForm}
+                driverForm={driverForm}
                 whitelistText={whitelistText}
                 saving={saving}
                 onRoleFilterChange={setUserRoleFilter}
                 onAdminFormChange={setAdminUserForm}
+                onDriverFormChange={setDriverForm}
                 onCreateAdmin={addAdminUser}
+                onCreateDriver={addDriver}
                 onUpdateStatus={updateUserStatus}
                 onDeleteUser={deleteUser}
                 onResetPassword={resetUserPassword}
@@ -536,11 +539,14 @@ function UserManagementScreen({
   whitelist,
   roleFilter,
   adminForm,
+  driverForm,
   whitelistText,
   saving,
   onRoleFilterChange,
   onAdminFormChange,
+  onDriverFormChange,
   onCreateAdmin,
+  onCreateDriver,
   onUpdateStatus,
   onDeleteUser,
   onResetPassword,
@@ -581,6 +587,8 @@ function UserManagementScreen({
             {t.create}
           </button>
         </form>
+
+        <CreateDriverCard form={driverForm} onChange={onDriverFormChange} onSubmit={onCreateDriver} saving={saving} />
 
         <form className="admin-form-card" onSubmit={onUploadWhitelist}>
           <h3><Users size={18} /> {t.studentWhitelist}</h3>
