@@ -198,7 +198,8 @@
 
 .admin-metric-card {
   min-height: 82px;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(92px, 0.7fr) minmax(0, 1.5fr);
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -236,10 +237,22 @@
   font-weight: 700;
 }
 
+.admin-time-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.admin-time-pair label {
+  min-width: 0;
+  color: var(--admin-muted);
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
 .admin-metric-card .admin-native-input {
-  flex: 0 0 220px;
-  width: 220px;
-  max-width: 100%;
+  width: 100%;
   height: 48px;
   min-height: 48px;
   line-height: 48px;
@@ -309,6 +322,8 @@
 }
 
 .admin-form-card input,
+.admin-form-card select,
+.admin-form-card textarea,
 .admin-preset-name input {
   width: 100%;
   min-height: 44px;
@@ -319,6 +334,107 @@
   color: var(--admin-ink);
   outline: 0;
   font-weight: 800;
+}
+
+.admin-form-card textarea {
+  min-height: 120px;
+  resize: vertical;
+  padding-top: 12px;
+  line-height: 1.5;
+}
+
+.admin-password-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 8px;
+}
+
+.admin-password-row button {
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-brand);
+  color: var(--admin-ink);
+}
+
+.admin-mini-copy {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.admin-filter-bar {
+  margin-bottom: 12px;
+}
+
+.admin-user-table {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-user-row {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius-md);
+  padding: 14px;
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-soft);
+}
+
+.admin-user-row strong,
+.admin-user-row span {
+  display: block;
+}
+
+.admin-user-row span {
+  margin-top: 4px;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.admin-user-actions,
+.admin-reset-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-user-actions button,
+.admin-reset-form button {
+  min-height: 36px;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: 10px;
+  padding: 0 10px;
+  background: var(--admin-surface-muted);
+  color: var(--admin-ink);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.admin-user-actions button:disabled {
+  background: var(--admin-brand);
+  color: var(--admin-ink);
+}
+
+.admin-reset-form input {
+  flex: 1 1 160px;
+  min-height: 36px;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: 10px;
+  padding: 0 10px;
+  background: var(--admin-surface-muted);
+  color: var(--admin-ink);
+  font-weight: 800;
+}
+
+.admin-reset-form button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .admin-preset-card {
@@ -535,7 +651,7 @@
   width: min(calc(100% - 32px), 488px);
   height: 70px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   gap: 4px;
   transform: translateX(-50%);
   border: 1px solid rgba(15, 23, 42, 0.08);
@@ -585,13 +701,12 @@
   }
 
   .admin-metric-card {
+    grid-template-columns: 1fr;
     align-items: stretch;
-    flex-direction: column;
   }
 
   .admin-native-input,
   .admin-metric-card .admin-native-input {
-    flex-basis: auto;
     width: 100%;
     height: 52px;
     min-height: 52px;
@@ -685,6 +800,6 @@
   }
 
   .admin-bottom-nav {
-    width: 430px;
+    width: min(calc(100% - 32px), 560px);
   }
 }

@@ -56,7 +56,7 @@ export async function loginAdmin(form) {
     password: form.password,
   })
   const session = nativeSession(data.data)
-  if (session.user?.role !== 'ADMIN') {
+  if (!isAdminRole(session.user?.role)) {
     throw new Error('Admin access is required.')
   }
   return session
@@ -86,10 +86,15 @@ export async function resumeStudentSession() {
 export async function resumeAdminSession() {
   const { data } = await publicBackendApi.post('/auth/refresh', {})
   const session = nativeSession(data.data)
-  if (session.user?.role !== 'ADMIN') {
+  if (!isAdminRole(session.user?.role)) {
     throw new Error('Admin access is required.')
   }
   return session
+}
+
+export async function changePassword(password) {
+  const { data } = await backendApi.post('/auth/change-password', { password })
+  return data.data
 }
 
 export async function getCurrentPrincipal() {
@@ -139,6 +144,39 @@ export async function createAdminDriver(form) {
   return data.data
 }
 
+export async function loadAdminUsers(role) {
+  const query = role && role !== 'ALL' ? `?role=${encodeURIComponent(role)}` : ''
+  return fetchData(`/admin/users${query}`)
+}
+
+export async function createAdminUser(form) {
+  const { data } = await backendApi.post('/admin/users/admins', {
+    email: form.email,
+    password: form.password,
+    role: form.role || 'SUB_ADMIN',
+  })
+  return data.data
+}
+
+export async function updateAdminUserStatus(userId, status) {
+  const { data } = await backendApi.patch(`/admin/users/${encodeURIComponent(userId)}/status`, { status })
+  return data.data
+}
+
+export async function resetAdminUserPassword(userId, password) {
+  const { data } = await backendApi.patch(`/admin/users/${encodeURIComponent(userId)}/password`, { password })
+  return data.data
+}
+
+export async function loadStudentWhitelist() {
+  return fetchData('/admin/student-whitelist')
+}
+
+export async function uploadStudentWhitelist(emails) {
+  const { data } = await backendApi.post('/admin/student-whitelist', { emails })
+  return data.data
+}
+
 export async function saveAdminSchedules(shift, schedules) {
   const { data } = await backendApi.patch('/admin/schedules', { shift, schedules })
   return data.data
@@ -179,6 +217,14 @@ function nativeSession(data) {
     tokenExpiresInSeconds: data.accessTokenExpiresInSeconds,
     refreshTokenExpiresAt: data.refreshTokenExpiresAt,
   }
+}
+
+export function isAdminRole(role) {
+  return role === 'SUPER_ADMIN' || role === 'SUB_ADMIN' || role === 'ADMIN'
+}
+
+export function isSuperAdminRole(role) {
+  return role === 'SUPER_ADMIN' || role === 'ADMIN'
 }
 
 async function fetchData(path) {

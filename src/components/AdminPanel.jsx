@@ -1,8 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BusFront,
+  Ban,
   CheckCircle2,
   Clock3,
+  KeyRound,
+  Languages,
   Link2,
   LogOut,
   MapPin,
@@ -10,15 +13,23 @@ import {
   RefreshCw,
   Save,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react'
 import {
   activateAssignmentPreset,
   createAdminBus,
   createAdminDriver,
+  createAdminUser,
   createAssignmentPreset,
+  isSuperAdminRole,
   loadAdminDashboard,
+  loadAdminUsers,
+  loadStudentWhitelist,
+  resetAdminUserPassword as resetUserPasswordRequest,
   saveAdminSchedules,
+  updateAdminUserStatus as updateUserStatusRequest,
+  uploadStudentWhitelist,
 } from '../services/api'
 import './admin.css'
 
@@ -45,6 +56,7 @@ const emptyDashboard = {
 
 export function AdminPanel({ session, onLogout }) {
   const [activeScreen, setActiveScreen] = useState('schedule')
+  const [language, setLanguage] = useState('en')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -52,7 +64,7 @@ export function AdminPanel({ session, onLogout }) {
   const [dashboard, setDashboard] = useState(emptyDashboard)
   const [scheduleShift, setScheduleShift] = useState('MORNING')
   const [assignmentShift, setAssignmentShift] = useState('MORNING')
-  const [scheduleTimes, setScheduleTimes] = useState({})
+  const [scheduleWindows, setScheduleWindows] = useState({})
   const [showMatchMaker, setShowMatchMaker] = useState(false)
   const [selectedBusId, setSelectedBusId] = useState('')
   const [selectedDriverId, setSelectedDriverId] = useState('')
@@ -61,25 +73,40 @@ export function AdminPanel({ session, onLogout }) {
   const [trackBusId, setTrackBusId] = useState('')
   const [busForm, setBusForm] = useState({ displayNumber: '', displayName: '' })
   const [driverForm, setDriverForm] = useState({ displayName: '', email: '', password: '' })
+  const [users, setUsers] = useState([])
+  const [whitelist, setWhitelist] = useState([])
+  const [userRoleFilter, setUserRoleFilter] = useState('ALL')
+  const [adminUserForm, setAdminUserForm] = useState({ email: '', password: '', role: 'SUB_ADMIN' })
+  const [whitelistText, setWhitelistText] = useState('')
+  const canManageUsers = isSuperAdminRole(session?.user?.role)
+  const t = translations[language]
 
-  const refreshDashboard = async () => {
+  const refreshDashboard = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
       const nextDashboard = await loadAdminDashboard()
       setDashboard({ ...emptyDashboard, ...nextDashboard })
-      setScheduleTimes(schedulesToTimes(nextDashboard.schedules || []))
+      setScheduleWindows(schedulesToWindows(nextDashboard.schedules || []))
       setTrackBusId((current) => current || nextDashboard.buses?.[0]?.busId || '')
+      if (canManageUsers) {
+        const [nextUsers, nextWhitelist] = await Promise.all([
+          loadAdminUsers(userRoleFilter),
+          loadStudentWhitelist(),
+        ])
+        setUsers(nextUsers)
+        setWhitelist(nextWhitelist)
+      }
     } catch (loadError) {
       setError(loadError.message || 'Admin data could not be loaded.')
     } finally {
       setLoading(false)
     }
-  }
+  }, [canManageUsers, userRoleFilter])
 
   useEffect(() => {
     refreshDashboard()
-  }, [])
+  }, [refreshDashboard])
 
   const visiblePresets = useMemo(() => {
     return dashboard.presets.filter((preset) => preset.shift === assignmentShift)
@@ -109,7 +136,8 @@ export function AdminPanel({ session, onLogout }) {
   const saveSchedule = () => runAdminAction(
     () => saveAdminSchedules(scheduleShift, dashboard.buses.map((bus) => ({
       busId: bus.busId,
-      startTime: scheduleTimes[scheduleShift]?.[bus.busId] || null,
+      startTime: scheduleWindows[scheduleShift]?.[bus.busId]?.startTime || null,
+      endTime: scheduleWindows[scheduleShift]?.[bus.busId]?.endTime || null,
     }))),
     `${shiftLabel(scheduleShift)} schedule saved.`,
   )
@@ -128,6 +156,43 @@ export function AdminPanel({ session, onLogout }) {
       await createAdminDriver(driverForm)
       setDriverForm({ displayName: '', email: '', password: '' })
     }, 'Driver created.')
+  }
+
+  const addAdminUser = (event) => {
+    event.preventDefault()
+    runAdminAction(async () => {
+      await createAdminUser(adminUserForm)
+      setAdminUserForm({ email: '', password: '', role: 'SUB_ADMIN' })
+    }, t.adminCreated)
+  }
+
+  const updateUserStatus = (userId, status) => {
+    runAdminAction(() => updateUserStatusRequest(userId, status), t.userUpdated)
+  }
+
+  const resetUserPassword = (event, userId) => {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const password = String(formData.get('password') || '')
+    runAdminAction(() => resetUserPasswordRequest(userId, password), t.passwordReset)
+    event.currentTarget.reset()
+  }
+
+  const uploadWhitelist = (event) => {
+    event.preventDefault()
+    const emails = extractEmails(whitelistText)
+    runAdminAction(async () => {
+      await uploadStudentWhitelist(emails)
+      setWhitelistText('')
+    }, t.whitelistUpdated)
+  }
+
+  const uploadWhitelistFile = async (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    const text = await readWhitelistFile(file)
+    setWhitelistText((current) => [current, text].filter(Boolean).join('\n'))
+    event.target.value = ''
   }
 
   const openMatchMaker = () => {
@@ -188,9 +253,12 @@ export function AdminPanel({ session, onLogout }) {
       <header className="admin-top-bar">
         <div className="admin-greeting">
           <h1>BusBuddy</h1>
-          <p>Admin Control</p>
+          <p>{t.adminControl}</p>
         </div>
         <div className="admin-header-actions">
+          <button className="admin-icon-button" type="button" aria-label="Toggle Hindi" onClick={() => setLanguage((current) => current === 'en' ? 'hi' : 'en')}>
+            <Languages size={18} />
+          </button>
           <div className="admin-profile-action">{adminInitial}</div>
           <button className="admin-icon-button" type="button" aria-label="Log out Admin" onClick={onLogout}>
             <LogOut size={18} />
@@ -210,11 +278,12 @@ export function AdminPanel({ session, onLogout }) {
               <ScheduleScreen
                 buses={dashboard.buses}
                 shift={scheduleShift}
-                times={scheduleTimes}
+                windows={scheduleWindows}
                 saving={saving}
                 onShiftChange={setScheduleShift}
-                onTimeChange={setScheduleTimes}
+                onWindowChange={setScheduleWindows}
                 onSave={saveSchedule}
+                t={t}
               />
             )}
             {activeScreen === 'assign' && (
@@ -225,7 +294,7 @@ export function AdminPanel({ session, onLogout }) {
                 presets={visiblePresets}
                 activeAssignments={visibleAssignments}
                 busForm={busForm}
-                driverForm={driverForm}
+        driverForm={driverForm}
                 showMatchMaker={showMatchMaker}
                 selectedBusId={selectedBusId}
                 selectedDriverId={selectedDriverId}
@@ -245,6 +314,8 @@ export function AdminPanel({ session, onLogout }) {
                 onPresetNameChange={setPresetName}
                 onSavePreset={savePreset}
                 onActivatePreset={activatePreset}
+                canManageFleet={canManageUsers}
+                t={t}
               />
             )}
             {activeScreen === 'track' && (
@@ -254,6 +325,26 @@ export function AdminPanel({ session, onLogout }) {
                 selectedLocation={selectedLocation}
                 activeTrip={activeTrip}
                 onBusChange={setTrackBusId}
+                t={t}
+              />
+            )}
+            {activeScreen === 'users' && canManageUsers && (
+              <UserManagementScreen
+                users={users}
+                whitelist={whitelist}
+                roleFilter={userRoleFilter}
+                adminForm={adminUserForm}
+                whitelistText={whitelistText}
+                saving={saving}
+                onRoleFilterChange={setUserRoleFilter}
+                onAdminFormChange={setAdminUserForm}
+                onCreateAdmin={addAdminUser}
+                onUpdateStatus={updateUserStatus}
+                onResetPassword={resetUserPassword}
+                onWhitelistTextChange={setWhitelistText}
+                onWhitelistFile={uploadWhitelistFile}
+                onUploadWhitelist={uploadWhitelist}
+                t={t}
               />
             )}
           </>
@@ -261,43 +352,55 @@ export function AdminPanel({ session, onLogout }) {
       </section>
 
       <nav className="admin-bottom-nav" aria-label="Admin navigation">
-        <AdminNavButton active={activeScreen === 'schedule'} icon={<Clock3 size={22} />} label="Schedule" onClick={() => setActiveScreen('schedule')} />
-        <AdminNavButton active={activeScreen === 'assign'} icon={<Link2 size={22} />} label="Assign" onClick={() => setActiveScreen('assign')} />
-        <AdminNavButton active={activeScreen === 'track'} icon={<MapPin size={22} />} label="Track" onClick={() => setActiveScreen('track')} />
+        {canManageUsers && <AdminNavButton active={activeScreen === 'users'} icon={<Users size={22} />} label={t.users} onClick={() => setActiveScreen('users')} />}
+        <AdminNavButton active={activeScreen === 'schedule'} icon={<Clock3 size={22} />} label={t.schedule} onClick={() => setActiveScreen('schedule')} />
+        <AdminNavButton active={activeScreen === 'assign'} icon={<Link2 size={22} />} label={t.assign} onClick={() => setActiveScreen('assign')} />
+        <AdminNavButton active={activeScreen === 'track'} icon={<MapPin size={22} />} label={t.track} onClick={() => setActiveScreen('track')} />
       </nav>
     </main>
   )
 }
 
-function ScheduleScreen({ buses, shift, times, saving, onShiftChange, onTimeChange, onSave }) {
+function ScheduleScreen({ buses, shift, windows, saving, onShiftChange, onWindowChange, onSave, t }) {
   return (
     <div className="admin-screen admin-schedule-screen active">
-      <ScreenHeading title="Schedule Time" subtitle="Set each shift independently: college arrival in the morning, home departure in the evening." />
+      <ScreenHeading title={t.scheduleTitle} subtitle={t.scheduleSubtitle} />
       <ShiftTabs value={shift} onChange={onShiftChange} />
 
       <div className="admin-schedule-grid">
         {buses.map((bus) => (
-          <label className="admin-metric-card" key={bus.busId}>
+          <div className="admin-metric-card admin-window-card" key={bus.busId}>
             <span>
               <strong className="admin-bus-id">{busLabel(bus)}</strong>
               <small>{shiftCopy(shift)}</small>
             </span>
-            <input
-              type="time"
-              className="admin-native-input"
-              value={times[shift]?.[bus.busId] || ''}
-              onChange={(event) => onTimeChange((current) => ({
-                ...current,
-                [shift]: { ...(current[shift] || {}), [bus.busId]: event.target.value },
-              }))}
-            />
-          </label>
+            <div className="admin-time-pair">
+              <label>
+                {t.start}
+                <input
+                  type="time"
+                  className="admin-native-input"
+                  value={windows[shift]?.[bus.busId]?.startTime || ''}
+                  onChange={(event) => onWindowChange((current) => updateWindow(current, shift, bus.busId, 'startTime', event.target.value))}
+                />
+              </label>
+              <label>
+                {t.end}
+                <input
+                  type="time"
+                  className="admin-native-input"
+                  value={windows[shift]?.[bus.busId]?.endTime || ''}
+                  onChange={(event) => onWindowChange((current) => updateWindow(current, shift, bus.busId, 'endTime', event.target.value))}
+                />
+              </label>
+            </div>
+          </div>
         ))}
       </div>
 
       <button className="admin-btn-primary" type="button" onClick={onSave} disabled={saving}>
         {saving ? <RefreshCw className="spin" size={18} /> : <Save size={18} />}
-        Save {shiftLabel(shift)} Schedule
+        {t.save} {shiftLabel(shift)} {t.schedule}
       </button>
     </div>
   )
@@ -310,13 +413,13 @@ function AssignScreen(props) {
 
   return (
     <div className="admin-screen admin-assign-screen active">
-      <ScreenHeading title="Driver Presets" subtitle="Create separate driver to bus assignments for morning and evening shifts." />
+      <ScreenHeading title={props.t.assignTitle} subtitle={props.t.assignSubtitle} />
       <ShiftTabs value={props.shift} onChange={props.onShiftChange} />
 
-      <div className="admin-management-grid">
+      {props.canManageFleet && <div className="admin-management-grid">
         <CreateBusCard form={props.busForm} onChange={props.onBusFormChange} onSubmit={props.onCreateBus} saving={props.saving} />
         <CreateDriverCard form={props.driverForm} onChange={props.onDriverFormChange} onSubmit={props.onCreateDriver} saving={props.saving} />
-      </div>
+      </div>}
 
       {props.activeAssignments.length > 0 && (
         <div className="admin-preset-card active-preset">
@@ -404,13 +507,125 @@ function CreateDriverCard({ form, onChange, onSubmit, saving }) {
       </label>
       <label>
         Password
-        <input type="password" value={form.password} onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))} placeholder="Minimum 8 characters" required />
+        <div className="admin-password-row">
+          <input type="password" value={form.password} onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))} placeholder="Minimum 8 characters" required />
+          <button type="button" onClick={() => onChange((current) => ({ ...current, password: generateInitialPassword() }))}>
+            <KeyRound size={15} />
+          </button>
+        </div>
       </label>
       <button className="admin-btn-outline" type="submit" disabled={saving}>
         <UserPlus size={16} />
         Add Driver
       </button>
     </form>
+  )
+}
+
+function UserManagementScreen({
+  users,
+  whitelist,
+  roleFilter,
+  adminForm,
+  whitelistText,
+  saving,
+  onRoleFilterChange,
+  onAdminFormChange,
+  onCreateAdmin,
+  onUpdateStatus,
+  onResetPassword,
+  onWhitelistTextChange,
+  onWhitelistFile,
+  onUploadWhitelist,
+  t,
+}) {
+  return (
+    <div className="admin-screen admin-users-screen active">
+      <ScreenHeading title={t.userManagementTitle} subtitle={t.userManagementSubtitle} />
+
+      <div className="admin-management-grid">
+        <form className="admin-form-card" onSubmit={onCreateAdmin}>
+          <h3><UserPlus size={18} /> {t.newAdmin}</h3>
+          <label>
+            Email
+            <input type="email" value={adminForm.email} onChange={(event) => onAdminFormChange((current) => ({ ...current, email: event.target.value }))} required />
+          </label>
+          <label>
+            Role
+            <select value={adminForm.role} onChange={(event) => onAdminFormChange((current) => ({ ...current, role: event.target.value }))}>
+              <option value="SUB_ADMIN">Sub-Admin</option>
+              <option value="SUPER_ADMIN">Super Admin</option>
+            </select>
+          </label>
+          <label>
+            Initial password
+            <div className="admin-password-row">
+              <input type="password" value={adminForm.password} onChange={(event) => onAdminFormChange((current) => ({ ...current, password: event.target.value }))} required />
+              <button type="button" onClick={() => onAdminFormChange((current) => ({ ...current, password: generateInitialPassword() }))}>
+                <KeyRound size={15} />
+              </button>
+            </div>
+          </label>
+          <button className="admin-btn-outline" type="submit" disabled={saving}>
+            <UserPlus size={16} />
+            {t.create}
+          </button>
+        </form>
+
+        <form className="admin-form-card" onSubmit={onUploadWhitelist}>
+          <h3><Users size={18} /> {t.studentWhitelist}</h3>
+          <label>
+            CSV or Excel emails
+            <textarea value={whitelistText} onChange={(event) => onWhitelistTextChange(event.target.value)} placeholder="student1@college.edu&#10;student2@college.edu" />
+          </label>
+          <label>
+            Upload CSV/XLSX
+            <input type="file" accept=".csv,.txt,.xlsx,text/csv,text/plain" onChange={onWhitelistFile} />
+          </label>
+          <button className="admin-btn-outline" type="submit" disabled={saving || extractEmails(whitelistText).length === 0}>
+            <Plus size={16} />
+            {t.uploadWhitelist}
+          </button>
+          <span className="admin-mini-copy">{whitelist.length} approved student email{whitelist.length === 1 ? '' : 's'}</span>
+        </form>
+      </div>
+
+      <div className="admin-filter-bar">
+        <select className="admin-native-input" value={roleFilter} onChange={(event) => onRoleFilterChange(event.target.value)}>
+          <option value="ALL">{t.allRoles}</option>
+          <option value="SUPER_ADMIN">Super Admins</option>
+          <option value="SUB_ADMIN">Sub-Admins</option>
+          <option value="DRIVER">Drivers</option>
+          <option value="STUDENT">Students</option>
+        </select>
+      </div>
+
+      <div className="admin-user-table">
+        {users.map((user) => (
+          <article className="admin-user-row" key={user.userId}>
+            <div>
+              <strong>{user.email}</strong>
+              <span>{roleLabel(user.role)} / {statusLabel(user)}</span>
+            </div>
+            <div className="admin-user-actions">
+              {['ACTIVE', 'SUSPENDED', 'BANNED', 'REVOKED'].map((status) => (
+                <button type="button" key={status} onClick={() => onUpdateStatus(user.userId, status)} disabled={saving || user.status === status}>
+                  {status}
+                </button>
+              ))}
+            </div>
+            <form className="admin-reset-form" onSubmit={(event) => onResetPassword(event, user.userId)}>
+              <input name="password" type="password" placeholder={t.newPassword} minLength={8} required />
+              <button type="submit" disabled={saving}>
+                <KeyRound size={15} />
+                {t.reset}
+              </button>
+            </form>
+          </article>
+        ))}
+        {users.length === 0 && <AdminState icon={<Ban size={22} />} title={t.noUsers} />}
+      </div>
+    </div>
   )
 }
 
@@ -503,7 +718,7 @@ function MatchMaker({
   )
 }
 
-function TrackScreen({ buses, selectedBusId, selectedLocation, activeTrip, onBusChange }) {
+function TrackScreen({ buses, selectedBusId, selectedLocation, activeTrip, onBusChange, t }) {
   const bus = adminMapBus(selectedBusId, selectedLocation)
   const trackingState = {
     label: selectedLocation?.status || 'Offline',
@@ -512,7 +727,7 @@ function TrackScreen({ buses, selectedBusId, selectedLocation, activeTrip, onBus
 
   return (
     <div className="admin-screen admin-track-screen active">
-      <ScreenHeading title="Live Tracking" subtitle="Select a bus and monitor its latest location." />
+      <ScreenHeading title={t.trackTitle} subtitle={t.trackSubtitle} />
 
       <div className="admin-track-selector">
         <select className="admin-native-input" value={selectedBusId} onChange={(event) => onBusChange(event.target.value)}>
@@ -587,16 +802,59 @@ function AdminNavButton({ active, icon, label, onClick }) {
   )
 }
 
-function schedulesToTimes(schedules) {
+function schedulesToWindows(schedules) {
   return schedules.reduce((result, schedule) => {
     return {
       ...result,
       [schedule.shift]: {
         ...(result[schedule.shift] || {}),
-        [schedule.busId]: schedule.startTime || '',
+        [schedule.busId]: {
+          startTime: schedule.startTime || '',
+          endTime: schedule.endTime || '',
+        },
       },
     }
   }, {})
+}
+
+function updateWindow(current, shift, busId, field, value) {
+  return {
+    ...current,
+    [shift]: {
+      ...(current[shift] || {}),
+      [busId]: {
+        ...(current[shift]?.[busId] || {}),
+        [field]: value,
+      },
+    },
+  }
+}
+
+function extractEmails(text) {
+  return [...new Set(String(text || '')
+    .split(/[\s,;]+/)
+    .map((email) => email.trim().toLowerCase())
+    .filter((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))]
+}
+
+function generateInitialPassword() {
+  const bytes = new Uint32Array(3)
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes)
+  } else {
+    bytes.set(bytes.map(() => Math.floor(Math.random() * 36 ** 6)))
+  }
+  return `BusBuddy-${Array.from(bytes).map((value) => value.toString(36)).join('-')}`
+}
+
+async function readWhitelistFile(file) {
+  const name = file.name.toLowerCase()
+  if (name.endsWith('.xlsx')) {
+    const readXlsxFile = (await import('read-excel-file')).default
+    const rows = await readXlsxFile(file)
+    return rows.flat().join('\n')
+  }
+  return file.text()
 }
 
 function adminMapBus(busId, location) {
@@ -631,6 +889,19 @@ function shiftLabel(shift) {
   return shifts.find((candidate) => candidate.id === shift)?.shortLabel || shift
 }
 
+function roleLabel(role) {
+  if (role === 'SUPER_ADMIN' || role === 'ADMIN') return 'Super Admin'
+  if (role === 'SUB_ADMIN') return 'Sub-Admin'
+  if (role === 'DRIVER') return 'Driver'
+  if (role === 'STUDENT') return 'Student'
+  return role
+}
+
+function statusLabel(user) {
+  if (user.status) return user.status
+  return user.active ? 'ACTIVE' : 'SUSPENDED'
+}
+
 function shiftCopy(shift) {
   return shifts.find((candidate) => candidate.id === shift)?.copy || ''
 }
@@ -645,4 +916,67 @@ function matchButtonClass(id, selectedId, matches, key) {
 function matchLineY(items, id) {
   const index = Math.max(0, items.findIndex((item) => (item.busId || item.driverId) === id))
   return 58 + index * 72
+}
+
+const translations = {
+  en: {
+    adminControl: 'Admin Control',
+    users: 'Users',
+    schedule: 'Schedule',
+    assign: 'Assign',
+    track: 'Track',
+    scheduleTitle: 'Schedule Time',
+    scheduleSubtitle: 'Set each shift independently with start and end tracking windows.',
+    assignTitle: 'Driver Presets',
+    assignSubtitle: 'Create separate driver to bus assignments for morning and evening shifts.',
+    trackTitle: 'Live Tracking',
+    trackSubtitle: 'Select a bus and monitor its latest location.',
+    userManagementTitle: 'User Management',
+    userManagementSubtitle: 'Create admins, manage accounts, and approve student registration emails.',
+    start: 'Start',
+    end: 'End',
+    save: 'Save',
+    newAdmin: 'New Admin',
+    studentWhitelist: 'Student Whitelist',
+    uploadWhitelist: 'Upload Whitelist',
+    allRoles: 'All roles',
+    create: 'Create',
+    reset: 'Reset',
+    newPassword: 'New password',
+    noUsers: 'No users found',
+    adminCreated: 'Admin user created.',
+    userUpdated: 'User account updated.',
+    passwordReset: 'Initial password reset. User must change it on next login.',
+    whitelistUpdated: 'Student whitelist updated.',
+  },
+  hi: {
+    adminControl: 'एडमिन नियंत्रण',
+    users: 'यूजर',
+    schedule: 'शेड्यूल',
+    assign: 'असाइन',
+    track: 'ट्रैक',
+    scheduleTitle: 'शेड्यूल समय',
+    scheduleSubtitle: 'हर शिफ्ट के लिए शुरू और खत्म होने का ट्रैकिंग समय सेट करें.',
+    assignTitle: 'ड्राइवर प्रीसेट',
+    assignSubtitle: 'सुबह और शाम के लिए अलग बस-ड्राइवर असाइनमेंट बनाएं.',
+    trackTitle: 'लाइव ट्रैकिंग',
+    trackSubtitle: 'बस चुनें और उसकी नई लोकेशन देखें.',
+    userManagementTitle: 'यूजर मैनेजमेंट',
+    userManagementSubtitle: 'एडमिन बनाएं, अकाउंट नियंत्रित करें, और छात्र ईमेल मंजूर करें.',
+    start: 'शुरू',
+    end: 'खत्म',
+    save: 'सेव',
+    newAdmin: 'नया एडमिन',
+    studentWhitelist: 'छात्र व्हाइटलिस्ट',
+    uploadWhitelist: 'व्हाइटलिस्ट अपलोड',
+    allRoles: 'सभी रोल',
+    create: 'बनाएं',
+    reset: 'रीसेट',
+    newPassword: 'नया पासवर्ड',
+    noUsers: 'कोई यूजर नहीं मिला',
+    adminCreated: 'एडमिन यूजर बनाया गया.',
+    userUpdated: 'यूजर अकाउंट अपडेट हुआ.',
+    passwordReset: 'शुरुआती पासवर्ड रीसेट हुआ. अगली लॉगिन पर नया पासवर्ड जरूरी है.',
+    whitelistUpdated: 'छात्र व्हाइटलिस्ट अपडेट हुई.',
+  },
 }

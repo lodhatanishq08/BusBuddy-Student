@@ -20,7 +20,9 @@ import {
 import {
   loginAdmin,
   loginStudent,
+  changePassword,
   getCurrentPrincipal,
+  isAdminRole,
   logoutSession,
   logoutStudent,
   resumeAdminSession,
@@ -48,8 +50,8 @@ const savedAdminSession = readStoredSession(adminSessionKey)
 const initialRoute = window.location.pathname.startsWith('/admin') ? 'admin' : 'student'
 
 if (initialRoute === 'admin' && savedAdminSession?.token) {
-  setAuthToken(savedAdminSession.token)
-} else if (savedSession?.token) {
+    setAuthToken(savedAdminSession.token)
+  } else if (savedSession?.token) {
   setAuthToken(savedSession.token)
 }
 
@@ -205,6 +207,14 @@ function StudentApp({ onGoAdmin }) {
     )
   }
 
+  if (session.user?.mustChangePassword) {
+    return <PasswordChangeScreen accountType="student" onChangePassword={async (password) => {
+      const user = await changePassword(password)
+      const nextSession = { ...session, user }
+      persistSession(nextSession)
+    }} onLogout={handleLogout} />
+  }
+
   return (
     <main className="app-shell">
       <Header
@@ -279,7 +289,7 @@ function AdminApp({ onGoStudent }) {
       if (savedAdminSession?.token) {
         setAuthToken(savedAdminSession.token)
         const principal = await getCurrentPrincipal()
-        if (principal.role === 'ADMIN') {
+        if (isAdminRole(principal.role)) {
           setSession(savedAdminSession)
           return
         }
@@ -324,7 +334,7 @@ function AdminApp({ onGoStudent }) {
     return <RestoreScreen />
   }
 
-  if (!session || session.user?.role !== 'ADMIN') {
+  if (!session || !isAdminRole(session.user?.role)) {
     return (
       <AuthScreen
         accountType="admin"
@@ -337,7 +347,90 @@ function AdminApp({ onGoStudent }) {
     )
   }
 
+  if (session.user?.mustChangePassword) {
+    return <PasswordChangeScreen accountType="admin" onChangePassword={async (password) => {
+      const user = await changePassword(password)
+      const nextSession = { ...session, user }
+      persistSession(nextSession)
+    }} onLogout={handleAdminLogout} />
+  }
+
   return <AdminPanel session={session} onLogout={handleAdminLogout} />
+}
+
+function PasswordChangeScreen({ accountType, onChangePassword, onLogout }) {
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
+    setLoading(true)
+    try {
+      await onChangePassword(password)
+    } catch (err) {
+      setError(authErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <main className="auth-screen">
+      <form className="auth-card" onSubmit={submit}>
+        <h2>Set New Password</h2>
+        <p className="hint">Your {accountType} account was created with an initial password. Choose a private password to continue.</p>
+        <label>
+          New password
+          <div className="password-input-wrap">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Minimum 8 characters"
+              required
+            />
+            <button
+              className="password-peek-button"
+              type="button"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPassword((current) => !current)}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+        </label>
+        <label>
+          Confirm password
+          <input
+            type={showPassword ? 'text' : 'password'}
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            required
+          />
+        </label>
+        {error && <p className="error-text">{error}</p>}
+        <button className="primary-button" type="submit" disabled={loading}>
+          {loading ? <RefreshCw className="spin" size={18} /> : <ShieldCheck size={18} />}
+          Save password
+        </button>
+        <button className="outline-button" type="button" onClick={onLogout}>
+          Logout
+        </button>
+      </form>
+    </main>
+  )
 }
 
 function RestoreScreen() {
