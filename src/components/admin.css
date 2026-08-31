@@ -420,6 +420,14 @@
   color: var(--admin-ink);
 }
 
+.admin-user-actions .admin-danger-icon {
+  width: 38px;
+  padding: 0;
+  border-color: rgba(220, 38, 38, 0.26);
+  background: #fef2f2;
+  color: var(--danger);
+}
+
 .admin-reset-form input {
   flex: 1 1 160px;
   min-height: 36px;

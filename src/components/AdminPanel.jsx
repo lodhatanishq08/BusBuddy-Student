@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Trash2,
   UserPlus,
   Users,
   X,
@@ -22,6 +23,7 @@ import {
   createAdminDriver,
   createAdminUser,
   createAssignmentPreset,
+  deleteAdminUser,
   isSuperAdminRole,
   loadAdminDashboard,
   loadAdminUsers,
@@ -178,6 +180,10 @@ export function AdminPanel({ session, onLogout }) {
     event.currentTarget.reset()
   }
 
+  const deleteUser = (userId) => {
+    runAdminAction(() => deleteAdminUser(userId), t.userDeleted)
+  }
+
   const uploadWhitelist = (event) => {
     event.preventDefault()
     const emails = extractEmails(whitelistText)
@@ -331,6 +337,7 @@ export function AdminPanel({ session, onLogout }) {
             {activeScreen === 'users' && canManageUsers && (
               <UserManagementScreen
                 users={users}
+                currentUserId={session?.user?.userId}
                 whitelist={whitelist}
                 roleFilter={userRoleFilter}
                 adminForm={adminUserForm}
@@ -340,6 +347,7 @@ export function AdminPanel({ session, onLogout }) {
                 onAdminFormChange={setAdminUserForm}
                 onCreateAdmin={addAdminUser}
                 onUpdateStatus={updateUserStatus}
+                onDeleteUser={deleteUser}
                 onResetPassword={resetUserPassword}
                 onWhitelistTextChange={setWhitelistText}
                 onWhitelistFile={uploadWhitelistFile}
@@ -524,6 +532,7 @@ function CreateDriverCard({ form, onChange, onSubmit, saving }) {
 
 function UserManagementScreen({
   users,
+  currentUserId,
   whitelist,
   roleFilter,
   adminForm,
@@ -533,6 +542,7 @@ function UserManagementScreen({
   onAdminFormChange,
   onCreateAdmin,
   onUpdateStatus,
+  onDeleteUser,
   onResetPassword,
   onWhitelistTextChange,
   onWhitelistFile,
@@ -608,11 +618,14 @@ function UserManagementScreen({
               <span>{roleLabel(user.role)} / {statusLabel(user)}</span>
             </div>
             <div className="admin-user-actions">
-              {['ACTIVE', 'SUSPENDED', 'BANNED', 'REVOKED'].map((status) => (
-                <button type="button" key={status} onClick={() => onUpdateStatus(user.userId, status)} disabled={saving || user.status === status}>
+              {['ACTIVE', 'BANNED'].map((status) => (
+                <button type="button" key={status} onClick={() => onUpdateStatus(user.userId, status)} disabled={saving || user.userId === currentUserId || normalizedStatus(user) === status}>
                   {status}
                 </button>
               ))}
+              <button className="admin-danger-icon" type="button" onClick={() => onDeleteUser(user.userId)} disabled={saving || user.userId === currentUserId} aria-label={`Delete ${user.email}`} title="Delete user">
+                <Trash2 size={16} />
+              </button>
             </div>
             <form className="admin-reset-form" onSubmit={(event) => onResetPassword(event, user.userId)}>
               <input name="password" type="password" placeholder={t.newPassword} minLength={8} required />
@@ -898,8 +911,11 @@ function roleLabel(role) {
 }
 
 function statusLabel(user) {
-  if (user.status) return user.status
-  return user.active ? 'ACTIVE' : 'SUSPENDED'
+  return normalizedStatus(user)
+}
+
+function normalizedStatus(user) {
+  return user.status === 'ACTIVE' && user.active !== false ? 'ACTIVE' : 'BANNED'
 }
 
 function shiftCopy(shift) {
@@ -946,6 +962,7 @@ const translations = {
     noUsers: 'No users found',
     adminCreated: 'Admin user created.',
     userUpdated: 'User account updated.',
+    userDeleted: 'User deleted.',
     passwordReset: 'Initial password reset. User must change it on next login.',
     whitelistUpdated: 'Student whitelist updated.',
   },
@@ -976,6 +993,7 @@ const translations = {
     noUsers: 'कोई यूजर नहीं मिला',
     adminCreated: 'एडमिन यूजर बनाया गया.',
     userUpdated: 'यूजर अकाउंट अपडेट हुआ.',
+    userDeleted: 'यूजर हटा दिया गया.',
     passwordReset: 'शुरुआती पासवर्ड रीसेट हुआ. अगली लॉगिन पर नया पासवर्ड जरूरी है.',
     whitelistUpdated: 'छात्र व्हाइटलिस्ट अपडेट हुई.',
   },

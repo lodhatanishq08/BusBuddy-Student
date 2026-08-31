@@ -168,6 +168,11 @@ export async function resetAdminUserPassword(userId, password) {
   return data.data
 }
 
+export async function deleteAdminUser(userId) {
+  const { data } = await backendApi.delete(`/admin/users/${encodeURIComponent(userId)}`)
+  return data.data
+}
+
 export async function loadStudentWhitelist() {
   return fetchData('/admin/student-whitelist')
 }
