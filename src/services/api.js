@@ -231,6 +231,33 @@ export async function activateAssignmentPreset(presetId) {
   return data.data
 }
 
+export async function updateAssignmentPreset(presetId, form) {
+  const { data } = await backendApi.patch(`/admin/assignment-presets/${encodeURIComponent(presetId)}`, {
+    name: form.name,
+    shift: form.shift,
+    matches: form.matches,
+  })
+  return data.data
+}
+
+export async function deleteAssignmentPreset(presetId) {
+  const { data } = await backendApi.delete(`/admin/assignment-presets/${encodeURIComponent(presetId)}`)
+  return data.data
+}
+
+export async function loadBusLiveState(busId) {
+  return fetchData(`/buses/${encodeURIComponent(canonicalBusId(busId))}/live-state`)
+}
+
+export async function loadStudentNotifications() {
+  return fetchData('/students/me/notifications')
+}
+
+export async function markStudentNotificationRead(notificationId) {
+  const { data } = await backendApi.patch(`/students/me/notifications/${encodeURIComponent(notificationId)}/read`, {})
+  return data.data
+}
+
 export async function getBackendAuthToken(forceRefresh = false) {
   if (!currentAccessToken || forceRefresh) {
     try {

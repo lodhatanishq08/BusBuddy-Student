@@ -76,6 +76,15 @@ export function useBusTracker(student, selectedBusId) {
     }
 
     const sharedHandlers = (source) => ({
+      onLiveState(liveState) {
+        window.clearTimeout(noDataTimer)
+        setTrackingState(stateForLiveState(liveState, activeBusId))
+        setConnected(liveState.tripState === 'TRIP_ACTIVE' && liveState.locationState === 'LIVE')
+        if (!liveState.location) {
+          hasPrimaryLocation = false
+          setBus(emptyBus(activeBusId))
+        }
+      },
       onLocation(location) {
         handleLocation(location)
       },
@@ -173,6 +182,77 @@ function stateForLiveBus(bus, rawLocation, busId) {
   }
 }
 
+function stateForLiveState(liveState, busId) {
+  const tripState = String(liveState?.tripState || '').toUpperCase()
+  const locationState = String(liveState?.locationState || '').toUpperCase()
+  const message = liveState?.message || ''
+
+  if (tripState === 'NO_TRIP_SCHEDULED_NOW' || tripState === 'SHIFT_ENDED') {
+    return {
+      code: 'no_trip_active',
+      label: 'No trip',
+      title: 'No trip active',
+      message: message || 'No trip is active for this bus at this hour.',
+    }
+  }
+
+  if (tripState === 'WAITING_FOR_SHIFT') {
+    return {
+      code: 'waiting_for_shift',
+      label: 'Scheduled',
+      title: `Bus ${displayBusId(busId)} is scheduled later`,
+      message: message || 'Tracking will start during the scheduled shift.',
+    }
+  }
+
+  if (tripState === 'WAITING_FOR_DRIVER') {
+    return {
+      code: 'waiting_for_driver',
+      label: 'Not started',
+      title: `Bus ${displayBusId(busId)} has not started`,
+      message: message || 'The bus has not started yet.',
+    }
+  }
+
+  if (tripState === 'TRIP_COMPLETED') {
+    return {
+      code: 'trip_completed',
+      label: 'Completed',
+      title: `Bus ${displayBusId(busId)} trip completed`,
+      message: message || 'The latest trip has been completed.',
+    }
+  }
+
+  if (tripState === 'TRIP_ACTIVE' && locationState === 'NO_LOCATION_YET') {
+    return {
+      code: 'trip_active_waiting_location',
+      label: 'Starting soon',
+      title: `Bus ${displayBusId(busId)} trip is active`,
+      message: message || 'The trip is active, but no location has been received yet.',
+    }
+  }
+
+  if (tripState === 'TRIP_ACTIVE' && locationState === 'STALE') {
+    return {
+      code: 'stale_location',
+      label: 'Weak signal',
+      title: `Location signal is delayed for bus ${displayBusId(busId)}`,
+      message: message || 'The trip is active, but the latest location update is delayed.',
+    }
+  }
+
+  if (tripState === 'TRIP_ACTIVE' && locationState === 'OFFLINE') {
+    return {
+      code: 'driver_offline',
+      label: 'Signal lost',
+      title: `Bus ${displayBusId(busId)} location is unavailable`,
+      message: message || 'The trip is active, but location updates are unavailable right now.',
+    }
+  }
+
+  return initialTrackingState
+}
+
 function labelForStatus(status) {
   if (status === 'LIVE') return 'LIVE'
   if (status === 'STALE') return 'WEAK SIGNAL'
@@ -196,6 +276,10 @@ function mergeMetadataStatus(currentStatus, nextStatus) {
 }
 
 function normalizeDisplayBusId(busId) {
+  return displayBusId(busId)
+}
+
+function displayBusId(busId) {
   return String(busId || '').replace(/^bus[_-]/i, '')
 }
 

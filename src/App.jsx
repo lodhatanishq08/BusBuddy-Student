@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
+  Bell,
   BusFront,
   CheckCircle2,
   Clock3,
@@ -35,6 +36,7 @@ import {
 import { AdminPanel } from './components/AdminPanel'
 import { formatEtaLabel, getArrivalWindow } from './utils/eta'
 import { useBusTracker } from './hooks/useBusTracker'
+import { useStudentNotifications } from './hooks/useStudentNotifications'
 const LiveRouteMap = lazy(() =>
   import('./components/LiveRouteMap').then((module) => ({ default: module.LiveRouteMap })),
 )
@@ -101,6 +103,7 @@ function StudentApp({ onGoAdmin }) {
   const [authMode, setAuthMode] = useState('login')
   const [authRestoring, setAuthRestoring] = useState(true)
   const tracker = useBusTracker(student, selectedBusId)
+  const notifications = useStudentNotifications(Boolean(session && student && !session.user?.mustChangePassword))
 
   const bus = tracker.bus
   const eta = tracker.eta
@@ -222,8 +225,11 @@ function StudentApp({ onGoAdmin }) {
         student={student}
         connected={tracker.connected}
         trackingState={tracker.trackingState}
+        notifications={notifications}
         onLogout={handleLogout}
       />
+
+      <StudentNotificationBanner notifications={notifications} />
 
       {activeView === 'dashboard' && (
         <Dashboard
@@ -611,7 +617,7 @@ function AuthScreen({
   )
 }
 
-function Header({ student, connected, trackingState, onLogout }) {
+function Header({ student, connected, trackingState, notifications, onLogout }) {
   return (
     <header className="top-bar">
       <div>
@@ -620,11 +626,37 @@ function Header({ student, connected, trackingState, onLogout }) {
       </div>
       <div className="header-actions">
         <StatusPill connected={connected} trackingState={trackingState} />
+        <button
+          className="icon-button notification-button"
+          type="button"
+          aria-label="Enable bus notifications"
+          onClick={notifications.requestPermission}
+        >
+          <Bell size={19} />
+          {notifications.unreadCount > 0 && <span>{Math.min(notifications.unreadCount, 9)}</span>}
+        </button>
         <button className="icon-button" type="button" aria-label="Log out" onClick={onLogout}>
           <LogOut size={20} />
         </button>
       </div>
     </header>
+  )
+}
+
+function StudentNotificationBanner({ notifications }) {
+  const latest = notifications.latestUnread
+  if (!latest) return null
+
+  return (
+    <article className="student-notification-card">
+      <div>
+        <strong>{latest.title}</strong>
+        <span>{latest.body}</span>
+      </div>
+      <button type="button" onClick={() => notifications.markRead(latest.notificationId)}>
+        Got it
+      </button>
+    </article>
   )
 }
 

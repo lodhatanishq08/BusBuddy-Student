@@ -1,4 +1,4 @@
-import { getBackendAuthToken } from './api'
+import { getBackendAuthToken, loadBusLiveState } from './api'
 
 export const apiBaseUrl = resolveBackendBaseUrl()
 export const wsUrl = import.meta.env.VITE_WS_URL || wsUrlFromApiBase(apiBaseUrl)
@@ -94,15 +94,18 @@ class BusBuddyRealtimeClient {
 
   async loadInitialState(busId, routeId) {
     try {
-      const [bus, location, route] = await Promise.all([
+      const [bus, liveState, route] = await Promise.all([
         fetchData(`/api/v1/buses/${encodeURIComponent(busId)}`),
-        fetchData(`/api/v1/buses/${encodeURIComponent(busId)}/location`).catch(() => null),
+        loadBusLiveState(busId).catch(() => null),
         routeId ? fetchData(`/api/v1/routes/${encodeURIComponent(routeId)}`).catch(() => null) : Promise.resolve(null),
       ])
 
       if (bus) this.emitBus(bus)
       if (route) this.emitRoute(route)
-      if (location) this.emitLocation(location)
+      if (liveState) {
+        this.emitLiveState(liveState)
+        if (liveState.location) this.emitLocation(liveState.location)
+      }
     } catch (error) {
       this.emitError(error)
     }
@@ -134,10 +137,26 @@ class BusBuddyRealtimeClient {
 
     if (message.type !== 'bus_location') return
 
-    const location = normalizeBusLocationPayload(message.payload)
-    if (!location || location.busId !== this.activeBusId) return
-    this.emitLocation(location)
-    this.emitConnection(location.status === 'LIVE')
+    this.handleBusLocationMessage(message.payload)
+  }
+
+  async handleBusLocationMessage(payload) {
+    const fallbackLocation = normalizeBusLocationPayload(payload)
+    if (!fallbackLocation || fallbackLocation.busId !== this.activeBusId) return
+
+    try {
+      const liveState = await loadBusLiveState(this.activeBusId)
+      this.emitLiveState(liveState)
+      if (liveState.location) {
+        this.emitLocation(liveState.location)
+        this.emitConnection(liveState.locationState === 'LIVE')
+      } else {
+        this.emitConnection(false)
+      }
+    } catch {
+      this.emitLocation(fallbackLocation)
+      this.emitConnection(fallbackLocation.status === 'LIVE')
+    }
   }
 
   handleClose(socket) {
@@ -192,6 +211,11 @@ class BusBuddyRealtimeClient {
   emitLocation(location) {
     this.reconnectAttempts = 0
     this.handlers.forEach((handler) => handler.onLocation?.(location))
+  }
+
+  emitLiveState(liveState) {
+    this.reconnectAttempts = 0
+    this.handlers.forEach((handler) => handler.onLiveState?.(liveState))
   }
 
   emitBus(bus) {

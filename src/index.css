@@ -355,6 +355,27 @@ select:focus {
   color: var(--brand);
 }
 
+.notification-button {
+  position: relative;
+}
+
+.notification-button span {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .status-pill {
   min-height: 34px;
   display: inline-flex;
@@ -371,6 +392,46 @@ select:focus {
 .status-pill.muted {
   background: rgba(100, 116, 139, 0.12);
   color: var(--muted);
+}
+
+.student-notification-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.student-notification-card div {
+  display: grid;
+  gap: 3px;
+}
+
+.student-notification-card strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.student-notification-card span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.student-notification-card button {
+  min-height: 34px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0 12px;
+  background: var(--ink);
+  color: var(--brand);
+  font-weight: 900;
+  white-space: nowrap;
 }
 
 .screen {

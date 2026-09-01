@@ -9,6 +9,7 @@ import {
   Link2,
   LogOut,
   MapPin,
+  Pencil,
   Plus,
   RefreshCw,
   Save,
@@ -24,12 +25,14 @@ import {
   createAdminUser,
   createAssignmentPreset,
   deleteAdminUser,
+  deleteAssignmentPreset,
   isSuperAdminRole,
   loadAdminDashboard,
   loadAdminUsers,
   loadStudentWhitelist,
   resetAdminUserPassword as resetUserPasswordRequest,
   saveAdminSchedules,
+  updateAssignmentPreset,
   updateAdminUserStatus as updateUserStatusRequest,
   uploadStudentWhitelist,
   userFriendlyErrorMessage,
@@ -73,6 +76,7 @@ export function AdminPanel({ session, onLogout }) {
   const [selectedDriverId, setSelectedDriverId] = useState('')
   const [matches, setMatches] = useState([])
   const [presetName, setPresetName] = useState('')
+  const [editingPresetId, setEditingPresetId] = useState('')
   const [trackBusId, setTrackBusId] = useState('')
   const [busForm, setBusForm] = useState({ displayNumber: '', displayName: '' })
   const [driverForm, setDriverForm] = useState({ displayName: '', email: '', password: '' })
@@ -211,6 +215,18 @@ export function AdminPanel({ session, onLogout }) {
     setSelectedDriverId('')
     setMatches([])
     setPresetName(`${shiftLabel(assignmentShift)} Preset ${visiblePresets.length + 1}`)
+    setEditingPresetId('')
+  }
+
+  const editPreset = (preset) => {
+    setNotice('')
+    setAssignmentShift(preset.shift)
+    setShowMatchMaker(true)
+    setSelectedBusId('')
+    setSelectedDriverId('')
+    setMatches(preset.matches || [])
+    setPresetName(preset.name)
+    setEditingPresetId(preset.presetId)
   }
 
   const closeMatchMaker = () => {
@@ -219,6 +235,7 @@ export function AdminPanel({ session, onLogout }) {
     setSelectedDriverId('')
     setMatches([])
     setPresetName('')
+    setEditingPresetId('')
   }
 
   const chooseBus = (busId) => {
@@ -245,15 +262,26 @@ export function AdminPanel({ session, onLogout }) {
 
   const savePreset = () => {
     runAdminAction(async () => {
-      await createAssignmentPreset({ name: presetName, shift: assignmentShift, matches })
+      if (editingPresetId) {
+        await updateAssignmentPreset(editingPresetId, { name: presetName, shift: assignmentShift, matches })
+      } else {
+        await createAssignmentPreset({ name: presetName, shift: assignmentShift, matches })
+      }
       closeMatchMaker()
-    }, `${shiftLabel(assignmentShift)} assignment preset saved.`)
+    }, `${shiftLabel(assignmentShift)} assignment preset ${editingPresetId ? 'updated' : 'saved'}.`)
   }
 
   const activatePreset = (presetId) => {
     runAdminAction(
       () => activateAssignmentPreset(presetId),
       'Preset activated. Buses missing from this preset are off for that shift.',
+    )
+  }
+
+  const deletePreset = (presetId) => {
+    runAdminAction(
+      () => deleteAssignmentPreset(presetId),
+      'Preset deleted.',
     )
   }
 
@@ -302,19 +330,14 @@ export function AdminPanel({ session, onLogout }) {
                 shift={assignmentShift}
                 presets={visiblePresets}
                 activeAssignments={visibleAssignments}
-                busForm={busForm}
-        driverForm={driverForm}
                 showMatchMaker={showMatchMaker}
                 selectedBusId={selectedBusId}
                 selectedDriverId={selectedDriverId}
                 matches={matches}
                 presetName={presetName}
+                editingPresetId={editingPresetId}
                 saving={saving}
                 onShiftChange={setAssignmentShift}
-                onBusFormChange={setBusForm}
-                onDriverFormChange={setDriverForm}
-                onCreateBus={addBus}
-                onCreateDriver={addDriver}
                 onOpenMatchMaker={openMatchMaker}
                 onCloseMatchMaker={closeMatchMaker}
                 onChooseBus={chooseBus}
@@ -322,8 +345,9 @@ export function AdminPanel({ session, onLogout }) {
                 onRemoveMatch={removeMatch}
                 onPresetNameChange={setPresetName}
                 onSavePreset={savePreset}
+                onEditPreset={editPreset}
                 onActivatePreset={activatePreset}
-                canManageFleet={canManageUsers}
+                onDeletePreset={deletePreset}
                 t={t}
               />
             )}
@@ -344,13 +368,16 @@ export function AdminPanel({ session, onLogout }) {
                 whitelist={whitelist}
                 roleFilter={userRoleFilter}
                 adminForm={adminUserForm}
+                busForm={busForm}
                 driverForm={driverForm}
                 whitelistText={whitelistText}
                 saving={saving}
                 onRoleFilterChange={setUserRoleFilter}
                 onAdminFormChange={setAdminUserForm}
+                onBusFormChange={setBusForm}
                 onDriverFormChange={setDriverForm}
                 onCreateAdmin={addAdminUser}
+                onCreateBus={addBus}
                 onCreateDriver={addDriver}
                 onUpdateStatus={updateUserStatus}
                 onDeleteUser={deleteUser}
@@ -430,11 +457,6 @@ function AssignScreen(props) {
       <ScreenHeading title={props.t.assignTitle} subtitle={props.t.assignSubtitle} />
       <ShiftTabs value={props.shift} onChange={props.onShiftChange} />
 
-      {props.canManageFleet && <div className="admin-management-grid">
-        <CreateBusCard form={props.busForm} onChange={props.onBusFormChange} onSubmit={props.onCreateBus} saving={props.saving} />
-        <CreateDriverCard form={props.driverForm} onChange={props.onDriverFormChange} onSubmit={props.onCreateDriver} saving={props.saving} />
-      </div>}
-
       {props.activeAssignments.length > 0 && (
         <div className="admin-preset-card active-preset">
           <div className="admin-preset-header">
@@ -464,9 +486,17 @@ function AssignScreen(props) {
                 <div className="admin-preset-title">{preset.name}</div>
                 <span>{preset.matches.length} assignment{preset.matches.length === 1 ? '' : 's'}</span>
               </div>
-              <button className="admin-activate-btn" type="button" onClick={() => props.onActivatePreset(preset.presetId)} disabled={props.saving || preset.active}>
-                {preset.active ? 'Active' : 'Set Active'}
-              </button>
+              <div className="admin-preset-actions">
+                <button className="admin-activate-btn" type="button" onClick={() => props.onActivatePreset(preset.presetId)} disabled={props.saving || preset.active}>
+                  {preset.active ? 'Active' : 'Set Active'}
+                </button>
+                <button className="admin-icon-inline" type="button" onClick={() => props.onEditPreset(preset)} disabled={props.saving || preset.active} aria-label={`Edit ${preset.name}`} title={preset.active ? 'Activate another preset before editing' : 'Edit preset'}>
+                  <Pencil size={15} />
+                </button>
+                <button className="admin-danger-icon admin-icon-inline" type="button" onClick={() => props.onDeletePreset(preset.presetId)} disabled={props.saving || preset.active} aria-label={`Delete ${preset.name}`} title={preset.active ? 'Activate another preset before deleting' : 'Delete preset'}>
+                  <Trash2 size={15} />
+                </button>
+              </div>
             </div>
             <div className="admin-preset-details">
               {preset.matches.map((match) => (
@@ -542,13 +572,16 @@ function UserManagementScreen({
   whitelist,
   roleFilter,
   adminForm,
+  busForm,
   driverForm,
   whitelistText,
   saving,
   onRoleFilterChange,
   onAdminFormChange,
+  onBusFormChange,
   onDriverFormChange,
   onCreateAdmin,
+  onCreateBus,
   onCreateDriver,
   onUpdateStatus,
   onDeleteUser,
@@ -563,6 +596,8 @@ function UserManagementScreen({
       <ScreenHeading title={t.userManagementTitle} subtitle={t.userManagementSubtitle} />
 
       <div className="admin-management-grid">
+        <CreateBusCard form={busForm} onChange={onBusFormChange} onSubmit={onCreateBus} saving={saving} />
+
         <form className="admin-form-card" onSubmit={onCreateAdmin}>
           <h3><UserPlus size={18} /> {t.newAdmin}</h3>
           <label>
@@ -675,6 +710,7 @@ function MatchMaker({
   selectedDriverId,
   matches,
   presetName,
+  editingPresetId,
   saving,
   shift,
   onChooseBus,
@@ -686,7 +722,7 @@ function MatchMaker({
 }) {
   return (
     <div className="admin-screen admin-match-screen active">
-      <ScreenHeading title={`Link ${shiftLabel(shift)} Drivers`} subtitle="Tap one bus and one driver. Each line becomes one shift assignment." />
+      <ScreenHeading title={`${editingPresetId ? 'Edit' : 'Link'} ${shiftLabel(shift)} Drivers`} subtitle="Tap one bus and one driver. Each line becomes one shift assignment." />
 
       <label className="admin-preset-name">
         Preset name
@@ -748,7 +784,7 @@ function MatchMaker({
 
       <button className="admin-btn-primary admin-btn-dark" type="button" onClick={onSavePreset} disabled={saving || matches.length === 0 || !presetName.trim()}>
         {saving ? <RefreshCw className="spin" size={18} /> : <Save size={18} />}
-        Save Configuration
+        {editingPresetId ? 'Save Changes' : 'Save Configuration'}
       </button>
       <button className="admin-btn-outline" type="button" onClick={onCloseMatchMaker}>
         Cancel

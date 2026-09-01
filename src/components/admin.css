@@ -420,6 +420,11 @@
   color: var(--admin-ink);
 }
 
+.admin-user-actions .admin-status-toggle:not(.selected) {
+  background: var(--admin-surface-muted);
+  color: var(--admin-muted);
+}
+
 .admin-user-actions button:disabled {
   cursor: not-allowed;
   opacity: 0.58;
@@ -517,6 +522,31 @@
   font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
+}
+
+.admin-preset-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.admin-icon-inline {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: 8px;
+  background: var(--admin-surface-muted);
+  color: var(--admin-ink);
+}
+
+.admin-icon-inline:disabled,
+.admin-activate-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .active-preset .admin-activate-btn {
