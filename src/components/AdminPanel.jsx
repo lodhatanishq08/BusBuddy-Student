@@ -22,6 +22,7 @@ import {
   activateAssignmentPreset,
   createAdminBus,
   createAdminDriver,
+  createAdminStudent,
   createAdminUser,
   createAssignmentPreset,
   deleteAdminUser,
@@ -80,6 +81,7 @@ export function AdminPanel({ session, onLogout }) {
   const [trackBusId, setTrackBusId] = useState('')
   const [busForm, setBusForm] = useState({ displayNumber: '', displayName: '' })
   const [driverForm, setDriverForm] = useState({ displayName: '', email: '', password: '' })
+  const [studentForm, setStudentForm] = useState({ name: '', email: '', password: '', studentCode: '', busId: '' })
   const [users, setUsers] = useState([])
   const [whitelist, setWhitelist] = useState([])
   const [userRoleFilter, setUserRoleFilter] = useState('ALL')
@@ -173,6 +175,14 @@ export function AdminPanel({ session, onLogout }) {
       await createAdminUser(adminUserForm)
       setAdminUserForm({ email: '', password: '', role: 'SUB_ADMIN' })
     }, t.adminCreated)
+  }
+
+  const addStudentUser = (event) => {
+    event.preventDefault()
+    runAdminAction(async () => {
+      await createAdminStudent(studentForm)
+      setStudentForm({ name: '', email: '', password: '', studentCode: '', busId: '' })
+    }, t.studentCreated)
   }
 
   const updateUserStatus = (userId, status) => {
@@ -370,15 +380,19 @@ export function AdminPanel({ session, onLogout }) {
                 adminForm={adminUserForm}
                 busForm={busForm}
                 driverForm={driverForm}
+                studentForm={studentForm}
+                buses={dashboard.buses}
                 whitelistText={whitelistText}
                 saving={saving}
                 onRoleFilterChange={setUserRoleFilter}
                 onAdminFormChange={setAdminUserForm}
                 onBusFormChange={setBusForm}
                 onDriverFormChange={setDriverForm}
+                onStudentFormChange={setStudentForm}
                 onCreateAdmin={addAdminUser}
                 onCreateBus={addBus}
                 onCreateDriver={addDriver}
+                onCreateStudent={addStudentUser}
                 onUpdateStatus={updateUserStatus}
                 onDeleteUser={deleteUser}
                 onResetPassword={resetUserPassword}
@@ -567,6 +581,7 @@ function CreateDriverCard({ form, onChange, onSubmit, saving }) {
 }
 
 function UserManagementScreen({
+  buses,
   users,
   currentUserId,
   whitelist,
@@ -574,15 +589,18 @@ function UserManagementScreen({
   adminForm,
   busForm,
   driverForm,
+  studentForm,
   whitelistText,
   saving,
   onRoleFilterChange,
   onAdminFormChange,
   onBusFormChange,
   onDriverFormChange,
+  onStudentFormChange,
   onCreateAdmin,
   onCreateBus,
   onCreateDriver,
+  onCreateStudent,
   onUpdateStatus,
   onDeleteUser,
   onResetPassword,
@@ -597,6 +615,15 @@ function UserManagementScreen({
 
       <div className="admin-management-grid">
         <CreateBusCard form={busForm} onChange={onBusFormChange} onSubmit={onCreateBus} saving={saving} />
+
+        <CreateStudentCard
+          form={studentForm}
+          buses={buses}
+          onChange={onStudentFormChange}
+          onSubmit={onCreateStudent}
+          saving={saving}
+          t={t}
+        />
 
         <form className="admin-form-card" onSubmit={onCreateAdmin}>
           <h3><UserPlus size={18} /> {t.newAdmin}</h3>
@@ -700,6 +727,50 @@ function UserManagementScreen({
         {users.length === 0 && <AdminState icon={<Ban size={22} />} title={t.noUsers} />}
       </div>
     </div>
+  )
+}
+
+function CreateStudentCard({ form, buses, onChange, onSubmit, saving, t }) {
+  return (
+    <form className="admin-form-card" onSubmit={onSubmit}>
+      <h3><UserPlus size={18} /> {t.newStudent}</h3>
+      <label>
+        Student name
+        <input value={form.name} onChange={(event) => onChange((current) => ({ ...current, name: event.target.value }))} placeholder="Student name" required />
+      </label>
+      <label>
+        Login email
+        <input type="email" value={form.email} onChange={(event) => onChange((current) => ({ ...current, email: event.target.value }))} placeholder="student@college.edu" required />
+      </label>
+      <label>
+        Student code
+        <input value={form.studentCode} onChange={(event) => onChange((current) => ({ ...current, studentCode: event.target.value }))} placeholder="Optional" />
+      </label>
+      <label>
+        Primary bus
+        <select value={form.busId} onChange={(event) => onChange((current) => ({ ...current, busId: event.target.value }))}>
+          <option value="">No bus yet</option>
+          {buses.map((bus) => (
+            <option key={bus.busId} value={bus.busId}>
+              {busLabel(bus)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Initial password
+        <div className="admin-password-row">
+          <input type="password" value={form.password} onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))} placeholder="Minimum 8 characters" required />
+          <button type="button" onClick={() => onChange((current) => ({ ...current, password: generateInitialPassword() }))}>
+            <KeyRound size={15} />
+          </button>
+        </div>
+      </label>
+      <button className="admin-btn-outline" type="submit" disabled={saving}>
+        <UserPlus size={16} />
+        {t.createStudent}
+      </button>
+    </form>
   )
 }
 
@@ -1015,14 +1086,17 @@ const translations = {
     end: 'End',
     save: 'Save',
     newAdmin: 'New Admin',
+    newStudent: 'New Student',
     studentWhitelist: 'Student Whitelist',
     uploadWhitelist: 'Upload Whitelist',
     allRoles: 'All roles',
     create: 'Create',
+    createStudent: 'Create Student',
     reset: 'Reset',
     newPassword: 'New password',
     noUsers: 'No users found',
     adminCreated: 'Admin user created.',
+    studentCreated: 'Student account created. Share the initial password with the student; they must change it on first login.',
     userUpdated: 'User account updated.',
     userDeleted: 'User deleted.',
     passwordReset: 'Initial password reset. User must change it on next login.',
@@ -1046,14 +1120,17 @@ const translations = {
     end: 'खत्म',
     save: 'सेव',
     newAdmin: 'नया एडमिन',
+    newStudent: 'नया छात्र',
     studentWhitelist: 'छात्र व्हाइटलिस्ट',
     uploadWhitelist: 'व्हाइटलिस्ट अपलोड',
     allRoles: 'सभी रोल',
     create: 'बनाएं',
+    createStudent: 'छात्र बनाएं',
     reset: 'रीसेट',
     newPassword: 'नया पासवर्ड',
     noUsers: 'कोई यूजर नहीं मिला',
     adminCreated: 'एडमिन यूजर बनाया गया.',
+    studentCreated: 'छात्र अकाउंट बनाया गया. शुरुआती पासवर्ड छात्र को दें; पहली लॉगिन पर उसे बदलना होगा.',
     userUpdated: 'यूजर अकाउंट अपडेट हुआ.',
     userDeleted: 'यूजर हटा दिया गया.',
     passwordReset: 'शुरुआती पासवर्ड रीसेट हुआ. अगली लॉगिन पर नया पासवर्ड जरूरी है.',

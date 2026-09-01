@@ -27,7 +27,6 @@ import {
   logoutSession,
   logoutStudent,
   resumeAdminSession,
-  registerStudent,
   resumeStudentSession,
   saveStudentPreferences,
   setAuthToken,
@@ -100,7 +99,6 @@ function StudentApp({ onGoAdmin }) {
   const [student, setStudent] = useState(savedSession?.student ?? null)
   const [selectedBusId, setSelectedBusId] = useState(savedBusId(savedSession))
   const [activeView, setActiveView] = useState('dashboard')
-  const [authMode, setAuthMode] = useState('login')
   const [authRestoring, setAuthRestoring] = useState(true)
   const tracker = useBusTracker(student, selectedBusId)
   const notifications = useStudentNotifications(Boolean(session && student && !session.user?.mustChangePassword))
@@ -165,8 +163,7 @@ function StudentApp({ onGoAdmin }) {
   }, [persistSession])
 
   const handleAuth = async (form) => {
-    const authRequest = authMode === 'login' ? loginStudent : registerStudent
-    const nextSession = await authRequest(form)
+    const nextSession = await loginStudent(form)
     persistSession(nextSession)
     setSelectedBusId(savedBusId(nextSession))
   }
@@ -203,10 +200,11 @@ function StudentApp({ onGoAdmin }) {
   if (!session) {
     return (
       <AuthScreen
-        authMode={authMode}
-        onAuthModeChange={setAuthMode}
+        authMode="login"
+        onAuthModeChange={() => {}}
         onSubmit={handleAuth}
         onGoAdmin={onGoAdmin}
+        allowRegister={false}
       />
     )
   }

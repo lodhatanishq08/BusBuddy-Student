@@ -188,6 +188,18 @@ export async function createAdminUser(form) {
   return data.data
 }
 
+export async function createAdminStudent(form) {
+  const { data } = await backendApi.post('/admin/users/students', {
+    name: form.name,
+    email: form.email,
+    password: form.password,
+    studentCode: form.studentCode,
+    busId: form.busId ? canonicalBusId(form.busId) : null,
+    routeId: form.routeId || 'ROUTE-CURRENT',
+  })
+  return data.data
+}
+
 export async function updateAdminUserStatus(userId, status) {
   const { data } = await backendApi.patch(`/admin/users/${encodeURIComponent(userId)}/status`, { status })
   return data.data
