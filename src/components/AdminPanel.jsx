@@ -39,6 +39,7 @@ import {
   userFriendlyErrorMessage,
 } from '../services/api'
 import './admin.css'
+import { useBusTracker } from '../hooks/useBusTracker'
 
 const AdminLiveRouteMap = lazy(() =>
   import('./LiveRouteMap').then((module) => ({ default: module.LiveRouteMap })),
@@ -124,7 +125,11 @@ export function AdminPanel({ session, onLogout }) {
   const visibleAssignments = useMemo(() => {
     return dashboard.assignments.filter((assignment) => (assignment.shift || 'MORNING') === assignmentShift && assignment.active)
   }, [dashboard.assignments, assignmentShift])
-  const selectedLocation = dashboard.locations.find((location) => location.busId === trackBusId)
+  const tracker = useBusTracker(null, trackBusId, { enabled: activeScreen === 'track' && Boolean(session) })
+  const selectedLocation = Number.isFinite(tracker.bus.lat) ? {
+    latitude: tracker.bus.lat, longitude: tracker.bus.lng, status: tracker.bus.status,
+    receivedAt: tracker.bus.updatedAt,
+  } : null
   const activeTrip = dashboard.trips.find((trip) => trip.busId === trackBusId && trip.status === 'ACTIVE')
   const adminInitial = session?.user?.email?.[0]?.toUpperCase() || 'A'
 
@@ -366,6 +371,7 @@ export function AdminPanel({ session, onLogout }) {
                 buses={dashboard.buses}
                 selectedBusId={trackBusId}
                 selectedLocation={selectedLocation}
+                trackingState={tracker.trackingState}
                 activeTrip={activeTrip}
                 onBusChange={setTrackBusId}
                 t={t}
@@ -864,12 +870,8 @@ function MatchMaker({
   )
 }
 
-function TrackScreen({ buses, selectedBusId, selectedLocation, activeTrip, onBusChange, t }) {
+function TrackScreen({ buses, selectedBusId, selectedLocation, activeTrip, onBusChange, t, trackingState }) {
   const bus = adminMapBus(selectedBusId, selectedLocation)
-  const trackingState = {
-    label: selectedLocation?.status || 'Offline',
-    title: selectedLocation ? 'Live admin tracking' : 'No live location yet',
-  }
 
   return (
     <div className="admin-screen admin-track-screen active">

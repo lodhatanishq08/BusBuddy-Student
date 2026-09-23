@@ -22,51 +22,27 @@ import {
   loginAdmin,
   loginStudent,
   changePassword,
-  getCurrentPrincipal,
   isAdminRole,
-  logoutSession,
-  logoutStudent,
-  resumeAdminSession,
-  resumeStudentSession,
+  loadBuses,
   saveStudentPreferences,
-  setAuthToken,
   userFriendlyErrorMessage,
 } from './services/api'
 import { AdminPanel } from './components/AdminPanel'
 import { formatEtaLabel, getArrivalWindow } from './utils/eta'
 import { useBusTracker } from './hooks/useBusTracker'
 import { useStudentNotifications } from './hooks/useStudentNotifications'
+import { useAccountSession } from './hooks/useAccountSession'
 const LiveRouteMap = lazy(() =>
   import('./components/LiveRouteMap').then((module) => ({ default: module.LiveRouteMap })),
 )
 
-const busNumbers = ['9', '10', '11', '12', '13']
 const MarkLocationMap = lazy(() =>
   import('./components/MarkLocationMap').then((module) => ({ default: module.MarkLocationMap })),
 )
-const studentSessionKey = 'busbuddy.session'
-const adminSessionKey = 'busbuddy.admin.session'
-
-const savedSession = readStoredSession(studentSessionKey)
-const savedAdminSession = readStoredSession(adminSessionKey)
 const initialRoute = window.location.pathname.startsWith('/admin') ? 'admin' : 'student'
 
-if (initialRoute === 'admin' && savedAdminSession?.token) {
-    setAuthToken(savedAdminSession.token)
-  } else if (savedSession?.token) {
-  setAuthToken(savedSession.token)
-}
-
-function readStoredSession(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-
 function savedBusId(session) {
-  return displayBusId(session?.student?.busId) || '9'
+  return displayBusId(session?.student?.busId) || ''
 }
 
 function App() {
@@ -95,13 +71,15 @@ function App() {
 }
 
 function StudentApp({ onGoAdmin }) {
-  const [session, setSession] = useState(savedSession)
-  const [student, setStudent] = useState(savedSession?.student ?? null)
-  const [selectedBusId, setSelectedBusId] = useState(savedBusId(savedSession))
+  const { session, restoring: authRestoring, persist: persistSession, updateProfile, logout } = useAccountSession('student')
+  const student = session?.student ?? null
+  const [selectedBusId, setSelectedBusId] = useState('')
+  const [buses, setBuses] = useState([])
+  const [fleetError, setFleetError] = useState('')
   const [activeView, setActiveView] = useState('dashboard')
-  const [authRestoring, setAuthRestoring] = useState(true)
-  const tracker = useBusTracker(student, selectedBusId)
-  const notifications = useStudentNotifications(Boolean(session && student && !session.user?.mustChangePassword))
+  const studentReady = Boolean(session && student && !authRestoring && !session.user?.mustChangePassword)
+  const tracker = useBusTracker(student, selectedBusId, { enabled: studentReady })
+  const notifications = useStudentNotifications(studentReady)
 
   const bus = tracker.bus
   const eta = tracker.eta
@@ -123,44 +101,23 @@ function StudentApp({ onGoAdmin }) {
     }
   }, [student?.customPin, student?.stopAlias])
 
-  const persistSession = useCallback((nextSession) => {
-    setSession(nextSession)
-    setStudent(nextSession.student)
-    setAuthToken(nextSession.token)
-    localStorage.setItem(studentSessionKey, JSON.stringify(nextSession))
-  }, [])
-
   useEffect(() => {
-    let cancelled = false
-
-    resumeStudentSession()
-      .then((nextSession) => {
-        if (cancelled) return
-        persistSession(nextSession)
-        setSelectedBusId(savedBusId(nextSession))
+    if (!studentReady) { setBuses([]); setSelectedBusId(''); return }
+    const controller = new AbortController()
+    loadBuses({ signal: controller.signal }).then((next) => {
+      if (controller.signal.aborted) return
+      const active = next.filter((bus) => bus.active !== false)
+      setBuses(active)
+      setFleetError('')
+      setSelectedBusId((current) => {
+        const preferred = current || displayBusId(student.busId)
+        return active.some((bus) => displayBusId(bus.busId) === preferred) ? preferred : displayBusId(active[0]?.busId)
       })
-      .catch(() => {
-        if (cancelled) return
-        if (savedSession?.token && savedSession?.student) {
-          setSession(savedSession)
-          setStudent(savedSession.student)
-          setAuthToken(savedSession.token)
-          setSelectedBusId(savedBusId(savedSession))
-          return
-        }
-        localStorage.removeItem(studentSessionKey)
-        setAuthToken(null)
-        setSession(null)
-        setStudent(null)
-      })
-      .finally(() => {
-        if (!cancelled) setAuthRestoring(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [persistSession])
+    }).catch((error) => {
+      if (!controller.signal.aborted) setFleetError(userFriendlyErrorMessage(error))
+    })
+    return () => controller.abort()
+  }, [studentReady, student?.userId, student?.busId])
 
   const handleAuth = async (form) => {
     const nextSession = await loginStudent(form)
@@ -169,11 +126,8 @@ function StudentApp({ onGoAdmin }) {
   }
 
   const handleSaveStudent = async (updates) => {
-    const nextStudent = { ...student, ...updates }
-    setStudent(nextStudent)
     const saved = await saveStudentPreferences(updates)
-    const nextSession = { ...session, student: saved.student }
-    persistSession(nextSession)
+    updateProfile({ student: saved.student }, session.user.userId)
     if (updates.busId !== undefined) {
       setSelectedBusId((current) => displayBusId(saved.student?.busId) || current)
     }
@@ -184,13 +138,9 @@ function StudentApp({ onGoAdmin }) {
   }
 
   const handleLogout = async () => {
-    await logoutStudent()
-    localStorage.removeItem(studentSessionKey)
-    setAuthToken(null)
-    setSession(null)
-    setStudent(null)
-    setSelectedBusId('9')
+    setSelectedBusId('')
     setActiveView('dashboard')
+    await logout()
   }
 
   if (authRestoring && !session) {
@@ -200,11 +150,8 @@ function StudentApp({ onGoAdmin }) {
   if (!session) {
     return (
       <AuthScreen
-        authMode="login"
-        onAuthModeChange={() => {}}
         onSubmit={handleAuth}
         onGoAdmin={onGoAdmin}
-        allowRegister={false}
       />
     )
   }
@@ -212,8 +159,7 @@ function StudentApp({ onGoAdmin }) {
   if (session.user?.mustChangePassword) {
     return <PasswordChangeScreen accountType="student" onChangePassword={async (password) => {
       const user = await changePassword(password)
-      const nextSession = { ...session, user }
-      persistSession(nextSession)
+      updateProfile({ user }, session.user.userId)
     }} onLogout={handleLogout} />
   }
 
@@ -228,9 +174,11 @@ function StudentApp({ onGoAdmin }) {
       />
 
       <StudentNotificationBanner notifications={notifications} />
+      {fleetError && <p role="alert">{fleetError}</p>}
 
       {activeView === 'dashboard' && (
         <Dashboard
+          buses={buses}
           student={student}
           bus={bus}
           eta={eta}
@@ -247,6 +195,7 @@ function StudentApp({ onGoAdmin }) {
 
       {activeView === 'track' && (
         <TrackView
+          buses={buses}
           bus={bus}
           eta={eta}
           targetStop={targetStop}
@@ -274,65 +223,11 @@ function StudentApp({ onGoAdmin }) {
 }
 
 function AdminApp({ onGoStudent }) {
-  const [session, setSession] = useState(null)
-  const [authRestoring, setAuthRestoring] = useState(true)
-
-  const persistSession = useCallback((nextSession) => {
-    setSession(nextSession)
-    setAuthToken(nextSession.token)
-    localStorage.setItem(adminSessionKey, JSON.stringify(nextSession))
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-
-    if (savedAdminSession?.token) {
-      setAuthToken(savedAdminSession.token)
-    }
-
-    async function restoreAdminSession() {
-      if (savedAdminSession?.token) {
-        setAuthToken(savedAdminSession.token)
-        const principal = await getCurrentPrincipal()
-        if (isAdminRole(principal.role)) {
-          setSession(savedAdminSession)
-          return
-        }
-      }
-
-      const nextSession = await resumeAdminSession()
-      persistSession(nextSession)
-    }
-
-    restoreAdminSession()
-      .then(() => {
-        if (cancelled) return
-      })
-      .catch(() => {
-        if (cancelled) return
-        localStorage.removeItem(adminSessionKey)
-        setAuthToken(null)
-        setSession(null)
-      })
-      .finally(() => {
-        if (!cancelled) setAuthRestoring(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [persistSession])
+  const { session, restoring: authRestoring, persist: persistSession, updateProfile, logout: handleAdminLogout } = useAccountSession('admin')
 
   const handleAdminAuth = async (form) => {
     const nextSession = await loginAdmin(form)
     persistSession(nextSession)
-  }
-
-  const handleAdminLogout = async () => {
-    await logoutSession()
-    localStorage.removeItem(adminSessionKey)
-    setAuthToken(null)
-    setSession(null)
   }
 
   if (authRestoring && !session) {
@@ -343,11 +238,8 @@ function AdminApp({ onGoStudent }) {
     return (
       <AuthScreen
         accountType="admin"
-        authMode="login"
-        onAuthModeChange={() => {}}
         onSubmit={handleAdminAuth}
         onGoStudent={onGoStudent}
-        allowRegister={false}
       />
     )
   }
@@ -355,8 +247,7 @@ function AdminApp({ onGoStudent }) {
   if (session.user?.mustChangePassword) {
     return <PasswordChangeScreen accountType="admin" onChangePassword={async (password) => {
       const user = await changePassword(password)
-      const nextSession = { ...session, user }
-      persistSession(nextSession)
+      updateProfile({ user }, session.user.userId)
     }} onLogout={handleAdminLogout} />
   }
 
@@ -455,19 +346,13 @@ function RestoreScreen() {
 
 function AuthScreen({
   accountType = 'student',
-  authMode,
-  onAuthModeChange,
   onSubmit,
   onGoAdmin,
   onGoStudent,
-  allowRegister = true,
 }) {
   const [form, setForm] = useState({
-    name: '',
     email: '',
     password: '',
-    studentCode: '',
-    busId: '9',
   })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -484,7 +369,7 @@ function AuthScreen({
     try {
       await onSubmit(form)
     } catch (err) {
-      setError(authErrorMessage(err))
+      setError(err.response?.status === 401 ? 'Email or password is incorrect.' : authErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -518,32 +403,6 @@ function AuthScreen({
             Login as Admin
           </button>
         </div>
-
-        {allowRegister && (
-        <div className="segmented" role="tablist" aria-label="Authentication mode">
-          <button
-            type="button"
-            className={authMode === 'login' ? 'active' : ''}
-            onClick={() => onAuthModeChange('login')}
-          >
-            Login
-          </button>
-          <button
-            type="button"
-            className={authMode === 'register' ? 'active' : ''}
-            onClick={() => onAuthModeChange('register')}
-          >
-            Register
-          </button>
-        </div>
-        )}
-
-        {allowRegister && authMode === 'register' && (
-          <label>
-            Name
-            <input name="name" value={form.name} onChange={updateField} placeholder="Aarav Sharma" />
-          </label>
-        )}
 
         <label>
           Email
@@ -580,35 +439,11 @@ function AuthScreen({
           </div>
         </label>
 
-        {allowRegister && authMode === 'register' && (
-          <div className="input-grid">
-            <label>
-              Student code
-              <input
-                name="studentCode"
-                value={form.studentCode}
-                onChange={updateField}
-                placeholder="STU-1024"
-              />
-            </label>
-            <label>
-              Primary bus
-              <select name="busId" value={form.busId} onChange={updateField}>
-                {busNumbers.map((busNumber) => (
-                  <option key={busNumber} value={busNumber}>
-                    Bus {busNumber}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-
         {error && <p className="error-text">{error}</p>}
 
         <button className="primary-button" type="submit" disabled={loading}>
           {loading ? <RefreshCw className="spin" size={18} /> : <ShieldCheck size={18} />}
-          {accountType === 'admin' ? 'Continue to Admin' : authMode === 'login' ? 'Continue' : 'Create account'}
+          {accountType === 'admin' ? 'Continue to Admin' : 'Continue'}
         </button>
       </form>
     </main>
@@ -659,6 +494,7 @@ function StudentNotificationBanner({ notifications }) {
 }
 
 function Dashboard({
+  buses,
   student,
   bus,
   eta,
@@ -674,6 +510,7 @@ function Dashboard({
   return (
     <section className="screen dashboard-screen">
       <BusSwitcher
+        buses={buses}
         selectedBusId={selectedBusId}
         primaryBusId={primaryBusId}
         onBusChange={onBusChange}
@@ -708,6 +545,7 @@ function Dashboard({
 }
 
 function TrackView({
+  buses,
   bus,
   eta,
   targetStop,
@@ -725,6 +563,7 @@ function TrackView({
   return (
     <section className="screen track-screen">
       <BusSwitcher
+        buses={buses}
         selectedBusId={selectedBusId}
         primaryBusId={primaryBusId}
         onBusChange={onBusChange}
@@ -767,7 +606,7 @@ function TrackView({
   )
 }
 
-function BusSwitcher({ selectedBusId, primaryBusId, onBusChange, onSetPrimaryBus }) {
+function BusSwitcher({ buses, selectedBusId, primaryBusId, onBusChange, onSetPrimaryBus }) {
   const selectedDisplayBusId = displayBusId(selectedBusId)
   const primaryDisplayBusId = displayBusId(primaryBusId)
   const isPrimary = selectedDisplayBusId === primaryDisplayBusId
@@ -776,16 +615,17 @@ function BusSwitcher({ selectedBusId, primaryBusId, onBusChange, onSetPrimaryBus
     <article className="bus-switcher" aria-label="Bus selector">
       <div>
         <span>TRACKING BUS</span>
-        <strong>Bus {selectedDisplayBusId}</strong>
+        <strong>{selectedDisplayBusId ? `Bus ${selectedDisplayBusId}` : 'No bus selected'}</strong>
       </div>
       <select value={selectedDisplayBusId} onChange={(event) => onBusChange(event.target.value)} aria-label="Select bus to track">
-        {busNumbers.map((busNumber) => (
-          <option key={busNumber} value={busNumber}>
-            Bus {busNumber}
+        {!selectedDisplayBusId && <option value="">Select bus</option>}
+        {buses.map((bus) => (
+          <option key={bus.busId} value={displayBusId(bus.busId)}>
+            {bus.displayName || `Bus ${displayBusId(bus.busId)}`}
           </option>
         ))}
       </select>
-      <button className="outline-button compact" type="button" disabled={isPrimary} onClick={() => onSetPrimaryBus(selectedBusId)}>
+      <button className="outline-button compact" type="button" disabled={isPrimary || !selectedBusId} onClick={() => onSetPrimaryBus(selectedBusId).catch((error) => window.alert(userFriendlyErrorMessage(error)))}>
         {isPrimary ? 'Primary' : 'Set primary'}
       </button>
     </article>

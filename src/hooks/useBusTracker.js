@@ -12,8 +12,9 @@ const initialTrackingState = {
   message: 'Checking the assigned bus location.',
 }
 
-export function useBusTracker(student, selectedBusId) {
-  const activeBusId = selectedBusId || student?.busId
+export function useBusTracker(student, selectedBusId, options = {}) {
+  const enabled = options.enabled === true
+  const activeBusId = enabled ? selectedBusId || student?.busId : ''
   const [bus, setBus] = useState(() => emptyBus(activeBusId))
   const [route, setRoute] = useState(null)
   const [connected, setConnected] = useState(false)
@@ -21,9 +22,18 @@ export function useBusTracker(student, selectedBusId) {
   const [retryToken, setRetryToken] = useState(0)
 
   useEffect(() => {
+    if (!enabled) {
+      setConnected(false)
+      setBus(emptyBus())
+      setRoute(null)
+      setTrackingState(initialTrackingState)
+      return undefined
+    }
+
     if (!activeBusId) {
       setConnected(false)
       setBus(emptyBus(activeBusId))
+      setRoute(null)
       setTrackingState({
         code: 'no_bus_assigned',
         label: 'No bus',
@@ -36,6 +46,7 @@ export function useBusTracker(student, selectedBusId) {
     let hasPrimaryLocation = false
     setConnected(false)
     setBus(emptyBus(activeBusId))
+    setRoute(null)
     setTrackingState({
       code: 'waiting',
       label: 'Waiting',
@@ -100,11 +111,16 @@ export function useBusTracker(student, selectedBusId) {
         setRoute(normalizeRoute(nextRoute))
       },
       onConnection(nextConnected) {
-        if (source === 'backend' && !nextConnected) setConnected(false)
+        if (source === 'backend' && !nextConnected) {
+          setConnected(false)
+          setBus(emptyBus(activeBusId))
+          setTrackingState({ code: 'reconnecting', label: 'Reconnecting', title: 'Reconnecting to BusBuddy', message: 'Waiting for a fresh location update.' })
+        }
       },
       onError(error) {
         window.clearTimeout(noDataTimer)
         setConnected(false)
+        setBus(emptyBus(activeBusId))
         setTrackingState({
           code: 'backend_error',
           label: 'Connection issue',
@@ -120,7 +136,7 @@ export function useBusTracker(student, selectedBusId) {
       window.clearTimeout(noDataTimer)
       unsubscribers.forEach((unsubscribe) => unsubscribe())
     }
-  }, [activeBusId, student?.routeId, retryToken])
+  }, [activeBusId, enabled, student?.routeId, retryToken])
 
   const eta = useMemo(() => calculateEtaMinutes(bus, student), [bus, student])
 
@@ -136,7 +152,7 @@ export function useBusTracker(student, selectedBusId) {
 
 function emptyBus(busId = '') {
   return {
-    busId: busId || '',
+    busId: displayBusId(busId),
     routeId: '',
     lat: null,
     lng: null,

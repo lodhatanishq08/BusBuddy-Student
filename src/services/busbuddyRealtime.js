@@ -1,321 +1,221 @@
-import { getBackendAuthToken, loadBusLiveState } from './api'
+import { getBackendAuthToken, loadBus, loadBusLiveState, loadRoute } from './api.js'
 
-export const apiBaseUrl = resolveBackendBaseUrl()
-export const wsUrl = import.meta.env.VITE_WS_URL || wsUrlFromApiBase(apiBaseUrl)
-const devBackendAuthToken = import.meta.env.VITE_DEV_BACKEND_AUTH_TOKEN || ''
+export const apiBaseUrl = (import.meta.env?.VITE_API_BASE_URL || 'http://localhost:3000')
+  .replace(/\/+$/, '').replace(/\/api(?:\/v1)?$/i, '')
+export const wsUrl = import.meta.env?.VITE_WS_URL || `${apiBaseUrl.replace(/^http/, 'ws')}/ws`
 
-const reconnectBaseMs = 1000
-const reconnectMaxMs = 30000
-const liveStatuses = new Set(['LIVE', 'STALE', 'OFFLINE'])
-const closeAuthRequired = 4001
-const closeAuthFailed = 4002
-
-class BusBuddyRealtimeClient {
+export class BusBuddyRealtimeClient {
   constructor() {
     this.socket = null
-    this.handlers = new Set()
-    this.activeBusId = ''
-    this.activeRouteId = ''
-    this.reconnectAttempts = 0
+    this.handlers = null
+    this.controller = null
     this.reconnectTimer = null
-    this.closedByClient = false
-    this.visibilityCleanup = null
+    this.pollTimer = null
+    this.heartbeatTimer = null
+    this.reconnectAttempts = 0
+    this.authRetried = false
+    this.authBlocked = false
+    this.connecting = false
+    this.stateRequest = null
+    this.hasStateEvents = false
   }
 
   subscribe(busId, routeId, handlers) {
+    this.stop()
     this.activeBusId = canonicalBusId(busId)
-    this.activeRouteId = routeId || ''
-    this.handlers.add(handlers)
-    this.closedByClient = false
+    if (!this.activeBusId) return () => {}
+    this.handlers = handlers
+    this.controller = new AbortController()
+    const signal = this.controller.signal
+    this.authBlocked = false
+    this.authRetried = false
+    this.reconnectAttempts = 0
+    this.lastWakeAt = 0
+    this.start(signal, routeId)
+    return () => this.stop()
+  }
 
-    this.installWakeListeners()
-    this.loadInitialState(this.activeBusId, this.activeRouteId)
-    this.connect()
-
-    return () => {
-      this.handlers.delete(handlers)
-      if (this.handlers.size === 0) {
-        this.stop()
+  async start(signal, routeId) {
+    try {
+      const token = await getBackendAuthToken()
+      if (signal.aborted) return
+      if (!token) return this.blockAuthentication()
+      const bus = await loadBus(this.activeBusId, { signal })
+      if (signal.aborted) return
+      this.handlers?.onBus?.(bus)
+      const actualRouteId = bus.routeId || routeId
+      if (actualRouteId) {
+        loadRoute(actualRouteId, { signal }).then((route) => {
+          if (!signal.aborted) this.handlers?.onRoute?.(route)
+        }).catch(() => {})
+      }
+      this.refreshState(signal)
+      this.connect(signal)
+      // Fallback for older backends and broken sockets; never poll per GPS message.
+      this.pollTimer = setInterval(() => {
+        if (!this.authBlocked && (!this.hasStateEvents || !this.socket) && !this.hidden()) this.refreshState(signal)
+      }, 30000)
+      this.wake = () => {
+        if (signal.aborted || this.authBlocked || this.hidden() || Date.now() - this.lastWakeAt < 5000) return
+        this.lastWakeAt = Date.now()
+        this.refreshState(signal)
+        if (!this.reconnectTimer) this.connect(signal)
+      }
+      globalThis.document?.addEventListener('visibilitychange', this.wake)
+      globalThis.window?.addEventListener('online', this.wake)
+    } catch (error) {
+      if (!signal.aborted) {
+        if ([401, 403].includes(error.response?.status)) return this.blockAuthentication()
+        this.handlers?.onError?.(error)
+        if (error.response?.status !== 404) {
+          this.startupTimer = setTimeout(() => {
+            if (!signal.aborted && !this.authBlocked) this.start(signal, routeId)
+          }, 30000)
+        }
       }
     }
+  }
+
+  hidden() { return globalThis.document?.visibilityState === 'hidden' }
+
+  async refreshState(signal) {
+    if (signal.aborted || this.authBlocked || this.stateRequest) return
+    const revision = this.stateRevision || 0
+    const request = loadBusLiveState(this.activeBusId, { signal })
+    this.stateRequest = request
+    try {
+      const state = await request
+      if (!signal.aborted && revision === (this.stateRevision || 0)) this.emitState(state)
+    } catch (error) {
+      if (!signal.aborted) this.handlers?.onError?.(error)
+    } finally {
+      if (this.stateRequest === request) this.stateRequest = null
+    }
+  }
+
+  async connect(signal, forceRefresh = false) {
+    if (signal.aborted || this.authBlocked || this.socket || this.connecting) return
+    this.connecting = true
+    try {
+      const token = await getBackendAuthToken(forceRefresh)
+      if (signal.aborted) return
+      if (!token) return this.blockAuthentication()
+      const socket = new WebSocket(wsUrl)
+      this.socket = socket
+      this.hasStateEvents = false
+      this.lastMessageAt = Date.now()
+      const current = () => !signal.aborted && this.socket === socket
+      socket.addEventListener('open', () => {
+        if (!current()) return
+        socket.send(JSON.stringify({
+          type: 'client_hello', version: 1,
+          messageId: `viewer_${globalThis.crypto?.randomUUID?.() || Date.now()}`,
+          sentAt: new Date().toISOString(),
+          payload: { role: 'STUDENT', authToken: token, busId: this.activeBusId },
+        }))
+        this.heartbeatTimer = setInterval(() => {
+          if (!current()) return
+          if (Date.now() - this.lastMessageAt > 45000) { socket.close(4000, 'Connection timed out'); return }
+          socket.send(JSON.stringify({ type: 'ping', version: 1, messageId: `ping_${Date.now()}`, sentAt: new Date().toISOString(), payload: {} }))
+        }, 20000)
+      })
+      socket.addEventListener('message', (event) => {
+        if (!current()) return
+        this.lastMessageAt = Date.now()
+        this.handleMessage(event.data, signal)
+      })
+      socket.addEventListener('close', () => {
+        if (!current()) return
+        this.socket = null
+        clearInterval(this.heartbeatTimer)
+        this.handlers?.onConnection?.(false)
+        this.scheduleReconnect(signal)
+      })
+      socket.addEventListener('error', () => {
+        if (current()) this.handlers?.onError?.(new Error('Live location is temporarily unavailable.'))
+      })
+    } catch (error) {
+      if (!signal.aborted) {
+        if ([401, 403].includes(error.response?.status)) this.blockAuthentication()
+        else { this.handlers?.onError?.(error); this.scheduleReconnect(signal) }
+      }
+    } finally { this.connecting = false }
+  }
+
+  handleMessage(raw, signal) {
+    let message
+    try { message = JSON.parse(raw) } catch { return }
+    if (message.version !== 1) return
+    if (message.type === 'ack' && message.payload?.role) {
+      this.reconnectAttempts = 0
+      this.authRetried = false
+    }
+    if (message.type === 'bus_live_state' && message.payload?.busId === this.activeBusId) {
+      this.hasStateEvents = true
+      this.stateRevision = (this.stateRevision || 0) + 1
+      this.emitState(message.payload)
+    }
+    // Legacy bus_location frames are intentionally not turned into HTTP requests.
+    if (message.type !== 'error') return
+    const code = message.payload?.code
+    if (['AUTH_INVALID', 'AUTH_EXPIRED', 'AUTH_REQUIRED'].includes(code)) {
+      if (this.authRetried) return this.blockAuthentication()
+      this.authRetried = true
+      this.disconnect()
+      this.connect(signal, true)
+    } else if (code === 'FORBIDDEN') this.blockAuthentication()
+    else this.handlers?.onError?.(new Error('Live location is temporarily unavailable.'))
+  }
+
+  emitState(state) {
+    this.handlers?.onLiveState?.(state)
+    // Never fall back to raw GPS if the server hides an ended/out-of-shift trip.
+    if (state.tripState === 'TRIP_ACTIVE' && state.withinShiftWindow && state.location) {
+      this.handlers?.onLocation?.({ ...state.location, status: state.locationState })
+    }
+  }
+
+  blockAuthentication() {
+    this.authBlocked = true
+    this.disconnect()
+    clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = null
+    this.handlers?.onError?.(new Error('Your session has expired. Please sign in again.'))
+  }
+
+  scheduleReconnect(signal) {
+    if (signal.aborted || this.authBlocked || this.reconnectTimer) return
+    const delay = Math.min(30000, 1000 * 2 ** Math.min(this.reconnectAttempts++, 5))
+    this.reconnectTimer = setTimeout(() => { this.reconnectTimer = null; this.connect(signal) }, delay)
+  }
+
+  disconnect() {
+    const socket = this.socket
+    this.socket = null
+    clearInterval(this.heartbeatTimer)
+    socket?.close(1000, 'Subscription ended')
   }
 
   stop() {
-    this.closedByClient = true
-    this.clearReconnect()
-    this.visibilityCleanup?.()
-    this.visibilityCleanup = null
-    this.socket?.close(1000, 'Subscription stopped')
-    this.socket = null
-  }
-
-  connect(forceTokenRefresh = false) {
-    if (this.closedByClient || this.socket || !this.activeBusId) return
-    if (typeof WebSocket === 'undefined') {
-      this.emitError(new Error('Live updates are not available in this browser.'))
-      return
-    }
-
-    this.emitConnection(false)
-    const socket = new WebSocket(wsUrl)
-    this.socket = socket
-
-    socket.addEventListener('open', async () => {
-      try {
-        const authToken = await backendAuthToken(forceTokenRefresh)
-        if (!authToken) {
-          this.emitError(new Error('Your session has expired. Please sign in again.'))
-          socket.close(closeAuthRequired, 'Authentication required')
-          return
-        }
-
-        socket.send(
-          JSON.stringify({
-            type: 'client_hello',
-            version: 1,
-            messageId: `student_${globalThis.crypto?.randomUUID?.() || Date.now()}`,
-            sentAt: new Date().toISOString(),
-            payload: {
-              role: 'STUDENT',
-              authToken,
-            },
-          }),
-        )
-      } catch (error) {
-        this.emitError(error)
-        socket.close(closeAuthFailed, 'Authentication failed')
-      }
-    })
-
-    socket.addEventListener('message', (event) => this.handleMessage(event.data))
-    socket.addEventListener('close', () => this.handleClose(socket))
-    socket.addEventListener('error', () => this.emitError(new Error('Live location connection failed.')))
-  }
-
-  async loadInitialState(busId, routeId) {
-    try {
-      const [bus, liveState, route] = await Promise.all([
-        fetchData(`/api/v1/buses/${encodeURIComponent(busId)}`),
-        loadBusLiveState(busId).catch(() => null),
-        routeId ? fetchData(`/api/v1/routes/${encodeURIComponent(routeId)}`).catch(() => null) : Promise.resolve(null),
-      ])
-
-      if (bus) this.emitBus(bus)
-      if (route) this.emitRoute(route)
-      if (liveState) {
-        this.emitLiveState(liveState)
-        if (liveState.location) this.emitLocation(liveState.location)
-      }
-    } catch (error) {
-      this.emitError(error)
-    }
-  }
-
-  handleMessage(rawMessage) {
-    let message
-    try {
-      message = JSON.parse(rawMessage)
-    } catch {
-      return
-    }
-
-    if (message.version !== 1 || typeof message.type !== 'string') return
-
-    if (message.type === 'connection_ack') return
-    if (message.type === 'ack' || message.type === 'pong') return
-
-    if (message.type === 'error') {
-      const code = message.payload?.code || 'UNKNOWN'
-      this.emitError(new Error(code === 'AUTH_INVALID' || code === 'AUTH_EXPIRED'
-        ? 'Your session has expired. Please sign in again.'
-        : 'Live location is temporarily unavailable.'))
-      if (code === 'AUTH_INVALID' || code === 'AUTH_EXPIRED') {
-        this.reconnect(true)
-      }
-      return
-    }
-
-    if (message.type !== 'bus_location') return
-
-    this.handleBusLocationMessage(message.payload)
-  }
-
-  async handleBusLocationMessage(payload) {
-    const fallbackLocation = normalizeBusLocationPayload(payload)
-    if (!fallbackLocation || fallbackLocation.busId !== this.activeBusId) return
-
-    try {
-      const liveState = await loadBusLiveState(this.activeBusId)
-      this.emitLiveState(liveState)
-      if (liveState.location) {
-        this.emitLocation(liveState.location)
-        this.emitConnection(liveState.locationState === 'LIVE')
-      } else {
-        this.emitConnection(false)
-      }
-    } catch {
-      this.emitLocation(fallbackLocation)
-      this.emitConnection(fallbackLocation.status === 'LIVE')
-    }
-  }
-
-  handleClose(socket) {
-    if (this.socket !== socket) return
-    this.socket = null
-    this.emitConnection(false)
-    if (!this.closedByClient) this.scheduleReconnect()
-  }
-
-  reconnect(forceTokenRefresh = false) {
-    this.socket?.close(1000, 'Refreshing authentication')
-    this.socket = null
-    this.clearReconnect()
-    this.connect(forceTokenRefresh)
-  }
-
-  scheduleReconnect() {
-    if (this.reconnectTimer || this.closedByClient) return
-    const delayMs = Math.min(reconnectMaxMs, reconnectBaseMs * 2 ** Math.min(this.reconnectAttempts, 5))
-    this.reconnectAttempts += 1
-    this.reconnectTimer = window.setTimeout(() => {
-      this.reconnectTimer = null
-      this.connect()
-    }, delayMs)
-  }
-
-  clearReconnect() {
-    if (this.reconnectTimer) window.clearTimeout(this.reconnectTimer)
+    this.controller?.abort()
+    this.handlers = null
+    clearTimeout(this.reconnectTimer)
+    clearTimeout(this.startupTimer)
+    clearInterval(this.pollTimer)
     this.reconnectTimer = null
-  }
-
-  installWakeListeners() {
-    if (this.visibilityCleanup || typeof window === 'undefined' || typeof document === 'undefined') return
-
-    const wake = () => {
-      if (document.visibilityState === 'hidden') return
-      this.loadInitialState(this.activeBusId, this.activeRouteId)
-      if (!this.socket) this.connect()
-    }
-
-    document.addEventListener('visibilitychange', wake)
-    window.addEventListener('focus', wake)
-    window.addEventListener('online', wake)
-
-    this.visibilityCleanup = () => {
-      document.removeEventListener('visibilitychange', wake)
-      window.removeEventListener('focus', wake)
-      window.removeEventListener('online', wake)
-    }
-  }
-
-  emitLocation(location) {
-    this.reconnectAttempts = 0
-    this.handlers.forEach((handler) => handler.onLocation?.(location))
-  }
-
-  emitLiveState(liveState) {
-    this.reconnectAttempts = 0
-    this.handlers.forEach((handler) => handler.onLiveState?.(liveState))
-  }
-
-  emitBus(bus) {
-    this.handlers.forEach((handler) => handler.onBus?.(bus))
-  }
-
-  emitRoute(route) {
-    this.handlers.forEach((handler) => handler.onRoute?.(route))
-  }
-
-  emitConnection(connected) {
-    this.handlers.forEach((handler) => handler.onConnection?.(connected))
-  }
-
-  emitError(error) {
-    this.handlers.forEach((handler) => handler.onError?.(error))
+    this.stateRequest = null
+    this.disconnect()
+    globalThis.document?.removeEventListener('visibilitychange', this.wake)
+    globalThis.window?.removeEventListener('online', this.wake)
   }
 }
-
-const client = new BusBuddyRealtimeClient()
 
 export function subscribeToBackendRealtime(busId, routeId, handlers) {
-  return client.subscribe(busId, routeId, handlers)
-}
-
-async function fetchData(path) {
-  const headers = {}
-  const token = await backendAuthToken()
-  if (token) headers.Authorization = `Bearer ${token}`
-
-  const response = await fetch(`${apiBaseUrl}${path}`, { headers })
-  if (!response.ok) throw new Error('Live location could not be loaded.')
-  const body = await response.json()
-  return body.data
-}
-
-async function backendAuthToken(forceRefresh = false) {
-  return devBackendAuthToken || getBackendAuthToken(forceRefresh)
-}
-
-function normalizeBusLocationPayload(payload) {
-  if (!payload || typeof payload !== 'object') return null
-  const busId = canonicalBusId(payload.busId)
-  const latitude = Number(payload.latitude)
-  const longitude = Number(payload.longitude)
-  const recordedAt = parseTimestamp(payload.recordedAt)
-  const status = String(payload.status || '').toUpperCase()
-
-  if (!busId || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
-  if (!recordedAt || !liveStatuses.has(status)) return null
-
-  return {
-    ...payload,
-    busId,
-    latitude,
-    longitude,
-    recordedAt,
-    status,
-  }
-}
-
-function parseTimestamp(value) {
-  if (!value) return null
-  const parsed = Date.parse(value)
-  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null
+  return new BusBuddyRealtimeClient().subscribe(busId, routeId, handlers)
 }
 
 export function canonicalBusId(busId) {
-  const normalized = String(busId || '').trim()
+  const normalized = String(busId || '').trim().toLowerCase()
   if (!normalized) return ''
-  return /^bus[_-]/i.test(normalized) ? normalized.replace(/^bus-/i, 'bus_') : `bus_${normalized}`
-}
-
-function wsUrlFromApiBase(baseUrl) {
-  try {
-    const url = new URL(baseUrl)
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    url.pathname = '/ws'
-    url.search = ''
-    return url.toString()
-  } catch {
-    if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-      throw new Error('Live location is not configured for this app.')
-    }
-
-    return 'ws://localhost:3000/ws'
-  }
-}
-
-function resolveBackendBaseUrl() {
-  const configured = import.meta.env.VITE_API_BASE_URL
-  if (configured) return stripApiSuffix(configured)
-
-  if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-    throw new Error('BusBuddy is not configured for this app.')
-  }
-
-  return 'http://localhost:3000'
-}
-
-function stripApiSuffix(value) {
-  return value.replace(/\/+$/, '').replace(/\/api\/v1$/i, '').replace(/\/api$/i, '')
+  return /^bus[_-]/i.test(normalized) ? normalized.replace(/^bus-/, 'bus_') : `bus_${normalized}`
 }

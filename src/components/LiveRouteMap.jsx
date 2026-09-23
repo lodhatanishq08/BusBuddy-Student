@@ -134,7 +134,12 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
       markersRef.current.stop = null
     }
 
-    if (!busPoint) return
+    if (!busPoint) {
+      detachMarker(markersRef.current.bus)
+      markersRef.current.bus = null
+      hasFitInitialBoundsRef.current = false
+      return
+    }
 
     upsertMarker(markersRef.current, 'bus', {
       google,
@@ -156,6 +161,7 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
     if (!mapReady || !window.google?.maps || !directionsRef.current.service || !directionsRef.current.renderer) return
 
     if (!busPoint || !hasCoordinates(routeDestination)) {
+      directionsRef.current.requestId += 1
       directionsRef.current.renderer.setDirections({ routes: [] })
       directionsRef.current.lastRequest = null
       setRouteInfo(null)
@@ -204,7 +210,11 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
     )
   }, [busPoint, routeDestination, mapReady])
 
-  useEffect(() => () => clearMapObjects(markersRef.current), [])
+  useEffect(() => () => {
+    directionsRef.current.requestId += 1
+    directionsRef.current.renderer?.setMap(null)
+    clearMapObjects(markersRef.current)
+  }, [])
 
   if (mapError) {
     return (

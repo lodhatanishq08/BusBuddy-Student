@@ -15,12 +15,23 @@ const publicBackendApi = axios.create({
 })
 
 let currentAccessToken = ''
+let refreshPromise = null
+let logoutPromise = null
+let authGeneration = 0
+
+export const sessionChangedEvent = 'busbuddy:session-changed'
+export const sessionExpiredEvent = 'busbuddy:session-expired'
+
+function notifySession(event, session) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(event, { detail: session }))
+}
 
 export function isBusBuddyNativeAuth() {
   return true
 }
 
 export function setAuthToken(token) {
+  if (!token) authGeneration += 1
   currentAccessToken = token || ''
   const bearer = currentAccessToken ? `Bearer ${currentAccessToken}` : null
 
@@ -38,7 +49,39 @@ backendApi.interceptors.request.use((config) => {
   return config
 })
 
+// All callers share one refresh because refresh cookies rotate on the server.
+backendApi.interceptors.response.use((response) => response, async (error) => {
+  const config = error.config
+  if (error.response?.status !== 401 || !config || config._retried || !currentAccessToken || config.url === '/auth/logout') throw error
+  config._retried = true
+  const failedToken = config.headers?.Authorization
+  if (failedToken === `Bearer ${currentAccessToken}`) await refreshSession()
+  if (!currentAccessToken) throw error
+  config.headers.Authorization = `Bearer ${currentAccessToken}`
+  return backendApi(config)
+})
+
+function refreshSession() {
+  if (refreshPromise) return refreshPromise
+  const generation = authGeneration
+  refreshPromise = publicBackendApi.post('/auth/refresh', {}).then(({ data }) => {
+    if (generation !== authGeneration) throw new Error('Sign-in was cancelled. Please sign in again.')
+    const session = nativeSession(data.data)
+    setAuthToken(session.token)
+    notifySession(sessionChangedEvent, session)
+    return session
+  }).catch((error) => {
+    if (generation === authGeneration && [401, 403].includes(error.response?.status)) {
+      setAuthToken(null)
+      notifySession(sessionExpiredEvent)
+    }
+    throw error
+  }).finally(() => { refreshPromise = null })
+  return refreshPromise
+}
+
 export async function loginStudent(form) {
+  await waitForPreviousSession()
   const { data } = await publicBackendApi.post('/auth/login', {
     email: form.email,
     password: form.password,
@@ -51,6 +94,7 @@ export async function loginStudent(form) {
 }
 
 export async function loginAdmin(form) {
+  await waitForPreviousSession()
   const { data } = await publicBackendApi.post('/auth/login', {
     email: form.email,
     password: form.password,
@@ -75,8 +119,7 @@ export async function registerStudent(form) {
 }
 
 export async function resumeStudentSession() {
-  const { data } = await publicBackendApi.post('/auth/refresh', {})
-  const session = nativeSession(data.data)
+  const session = await refreshSession()
   if (session.user?.role !== 'STUDENT') {
     throw new Error('Student access is required.')
   }
@@ -84,8 +127,7 @@ export async function resumeStudentSession() {
 }
 
 export async function resumeAdminSession() {
-  const { data } = await publicBackendApi.post('/auth/refresh', {})
-  const session = nativeSession(data.data)
+  const session = await refreshSession()
   if (!isAdminRole(session.user?.role)) {
     throw new Error('Admin access is required.')
   }
@@ -113,13 +155,22 @@ export async function saveStudentPreferences(updates) {
 }
 
 export async function logoutStudent() {
-  await backendApi.post('/auth/logout', {}).catch(() => {})
-  setAuthToken(null)
+  return logoutSession()
 }
 
-export async function logoutSession() {
-  await backendApi.post('/auth/logout', {}).catch(() => {})
+function waitForPreviousSession() {
+  return Promise.all([refreshPromise?.catch(() => {}), logoutPromise])
+}
+
+export function logoutSession() {
+  if (logoutPromise) return logoutPromise
+  const token = currentAccessToken
+  // Disable all authenticated traffic immediately, including during a slow logout.
   setAuthToken(null)
+  logoutPromise = publicBackendApi.post('/auth/logout', {}, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  }).catch(() => {}).finally(() => { logoutPromise = null })
+  return logoutPromise
 }
 
 export function userFriendlyErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
@@ -257,12 +308,24 @@ export async function deleteAssignmentPreset(presetId) {
   return data.data
 }
 
-export async function loadBusLiveState(busId) {
-  return fetchData(`/buses/${encodeURIComponent(canonicalBusId(busId))}/live-state`)
+export async function loadBusLiveState(busId, options = {}) {
+  return fetchData(`/buses/${encodeURIComponent(canonicalBusId(busId))}/live-state`, options)
 }
 
-export async function loadStudentNotifications() {
-  return fetchData('/students/me/notifications')
+export function loadBuses(options = {}) {
+  return fetchData('/buses', options)
+}
+
+export function loadBus(busId, options = {}) {
+  return fetchData(`/buses/${encodeURIComponent(canonicalBusId(busId))}`, options)
+}
+
+export function loadRoute(routeId, options = {}) {
+  return fetchData(`/routes/${encodeURIComponent(routeId)}`, options)
+}
+
+export async function loadStudentNotifications(options = {}) {
+  return fetchData('/students/me/notifications', options)
 }
 
 export async function markStudentNotificationRead(notificationId) {
@@ -271,15 +334,7 @@ export async function markStudentNotificationRead(notificationId) {
 }
 
 export async function getBackendAuthToken(forceRefresh = false) {
-  if (!currentAccessToken || forceRefresh) {
-    try {
-      const nextSession = await resumeStudentSession()
-      setAuthToken(nextSession.token)
-    } catch {
-      setAuthToken(null)
-    }
-  }
-
+  if (forceRefresh && currentAccessToken) await refreshSession()
   return currentAccessToken || null
 }
 
@@ -301,8 +356,8 @@ export function isSuperAdminRole(role) {
   return role === 'SUPER_ADMIN' || role === 'ADMIN'
 }
 
-async function fetchData(path) {
-  const { data } = await backendApi.get(path)
+async function fetchData(path, options = {}) {
+  const { data } = await backendApi.get(path, options)
   return data.data
 }
 
@@ -313,7 +368,7 @@ function canonicalBusId(busId) {
 }
 
 function resolveBackendBaseUrl() {
-  const configured = import.meta.env.VITE_API_BASE_URL
+  const configured = import.meta.env?.VITE_API_BASE_URL
   if (configured) return stripApiSuffix(configured)
 
   if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {

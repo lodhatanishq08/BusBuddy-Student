@@ -1,4 +1,4 @@
-const CACHE_NAME = 'busbuddy-student-v5'
+const CACHE_NAME = 'busbuddy-student-v6'
 const APP_SHELL = ['/', '/manifest.webmanifest', '/pwa-icon.svg']
 
 self.addEventListener('install', (event) => {
@@ -25,17 +25,18 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const request = event.request
-  if (request.method !== 'GET' || new URL(request.url).pathname.startsWith('/api')) return
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api') || url.pathname === '/health' || url.pathname === '/ws') return
 
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
           const copy = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put('/', copy))
+          if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put('/', copy))
           return response
         })
-        .catch(() => caches.match('/') || caches.match('/index.html')),
+        .catch(async () => (await caches.match('/')) || (await caches.match('/index.html')) || Response.error()),
     )
     return
   }
@@ -44,7 +45,7 @@ self.addEventListener('fetch', (event) => {
     fetch(request)
       .then((response) => {
         const copy = response.clone()
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+        if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
         return response
       })
       .catch(() => caches.match(request)),
