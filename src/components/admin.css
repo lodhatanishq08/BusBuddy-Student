@@ -81,7 +81,6 @@
 
 .admin-screen {
   width: 100%;
-  animation: adminFadeIn 0.3s ease-out;
 }
 
 @keyframes adminFadeIn {
@@ -744,6 +743,10 @@
 }
 
 @media (max-width: 430px) {
+  .admin-shell { --admin-shadow-soft: 0 3px 10px rgba(0,0,0,0.05); --admin-shadow-heavy: 0 6px 18px rgba(0,0,0,0.08); }
+  .admin-user-row, .admin-reset-form, .admin-time-pair { min-width: 0; }
+  .admin-user-row strong { overflow-wrap: anywhere; }
+  .admin-icon-inline, .admin-icon-button { min-width: 44px; min-height: 44px; }
   .admin-shell {
     padding-inline: 12px;
   }
@@ -755,8 +758,8 @@
 
   .admin-profile-action,
   .admin-icon-button {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border-radius: 14px;
   }
 

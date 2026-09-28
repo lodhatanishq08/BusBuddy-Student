@@ -49,7 +49,7 @@ backendApi.interceptors.request.use((config) => {
   return config
 })
 
-// All callers share one refresh because refresh cookies rotate on the server.
+// Coalesce simultaneous expired-token responses into one refresh.
 backendApi.interceptors.response.use((response) => response, async (error) => {
   const config = error.config
   if (error.response?.status !== 401 || !config || config._retried || !currentAccessToken || config.url === '/auth/logout') throw error
@@ -118,18 +118,30 @@ export async function registerStudent(form) {
   return nativeSession(data.data)
 }
 
-export async function resumeStudentSession() {
-  const session = await refreshSession()
+async function resumeSession(saved) {
+  const generation = authGeneration
+  const { data } = await backendApi.get('/auth/session')
+  if (generation !== authGeneration || !currentAccessToken) {
+    throw Object.assign(new Error('Sign-in was cancelled.'), { code: 'SESSION_CANCELLED' })
+  }
+  if (saved?.user?.userId && saved.user.userId !== data.data.user?.userId) {
+    throw Object.assign(new Error('Please sign in to this account again.'), { response: { status: 403 } })
+  }
+  return { ...saved, ...data.data, token: currentAccessToken }
+}
+
+export async function resumeStudentSession(saved) {
+  const session = await resumeSession(saved)
   if (session.user?.role !== 'STUDENT') {
-    throw new Error('Student access is required.')
+    throw Object.assign(new Error('Student access is required.'), { response: { status: 403 } })
   }
   return session
 }
 
-export async function resumeAdminSession() {
-  const session = await refreshSession()
+export async function resumeAdminSession(saved) {
+  const session = await resumeSession(saved)
   if (!isAdminRole(session.user?.role)) {
-    throw new Error('Admin access is required.')
+    throw Object.assign(new Error('Admin access is required.'), { response: { status: 403 } })
   }
   return session
 }
@@ -167,10 +179,26 @@ export function logoutSession() {
   const token = currentAccessToken
   // Disable all authenticated traffic immediately, including during a slow logout.
   setAuthToken(null)
-  logoutPromise = publicBackendApi.post('/auth/logout', {}, {
+  const unsubscribe = typeof navigator !== 'undefined' && navigator.serviceWorker
+    ? navigator.serviceWorker.getRegistration().then(async (registration) => {
+      const subscription = await registration?.pushManager?.getSubscription()
+      await subscription?.unsubscribe()
+      const visible = await registration?.getNotifications()
+      visible?.forEach((notification) => notification.close())
+    }).catch(() => {}) : Promise.resolve()
+  logoutPromise = Promise.all([unsubscribe, publicBackendApi.post('/auth/logout', {}, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
-  }).catch(() => {}).finally(() => { logoutPromise = null })
+  }).catch(() => {})]).finally(() => { logoutPromise = null })
   return logoutPromise
+}
+
+export async function loadPushConfig() {
+  const { data } = await backendApi.get('/push/config')
+  return data.data
+}
+
+export async function savePushSubscription(subscription) {
+  await backendApi.post('/push/subscriptions', subscription)
 }
 
 export function userFriendlyErrorMessage(error, fallback = 'Something went wrong. Please try again.') {

@@ -1,5 +1,24 @@
-const CACHE_NAME = 'busbuddy-student-v6'
+const CACHE_NAME = 'busbuddy-student-v7'
 const APP_SHELL = ['/', '/manifest.webmanifest', '/pwa-icon.svg']
+
+self.addEventListener('push', (event) => {
+  let payload
+  try { payload = event.data?.json() } catch { return }
+  if (!payload?.title || !Number.isFinite(payload.expiresAt) || payload.expiresAt <= Date.now()) return
+  event.waitUntil(self.registration.showNotification(payload.title, {
+    body: payload.body || '', tag: payload.tag, icon: '/pwa-icon.svg',
+    data: { url: '/' },
+  }))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
+    const existing = clients.find((client) => new URL(client.url).origin === self.location.origin && !new URL(client.url).pathname.startsWith('/admin'))
+    if (existing) return existing.focus()
+    return self.clients.openWindow('/')
+  }))
+})
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)))

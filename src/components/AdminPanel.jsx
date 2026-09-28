@@ -92,7 +92,6 @@ export function AdminPanel({ session, onLogout }) {
   const t = translations[language]
 
   const refreshDashboard = useCallback(async () => {
-    setLoading(true)
     setError('')
     try {
       const nextDashboard = await loadAdminDashboard()

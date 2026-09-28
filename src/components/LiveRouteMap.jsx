@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { googleMapsApiKey, googleMapsMapId, loadGoogleMapsLibraries, mapStyles } from './googleMaps'
 import { createOverlayMarker } from './mapMarkers'
+import { LocateFixed } from 'lucide-react'
 
 const defaultTrackingZoom = 17
 const routeRefreshMs = 30 * 1000
@@ -38,6 +39,7 @@ function GoogleMapsConfigRequired({ connected, trackingState }) {
 function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
   const canvasRef = useRef(null)
   const mapRef = useRef(null)
+  const followBusRef = useRef(true)
   const initialCenterRef = useRef(null)
   const hasFitInitialBoundsRef = useRef(false)
   const markersRef = useRef({ bus: null, stop: null, routeStops: [], routeLine: null })
@@ -49,6 +51,11 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
   const busId = bus?.busId
   const busLat = bus?.lat
   const busLng = bus?.lng
+
+  useEffect(() => {
+    hasFitInitialBoundsRef.current = false
+    followBusRef.current = true
+  }, [busId])
 
   const routeDestination = useMemo(() => {
     if (hasCoordinates(targetStop)) return targetStop
@@ -84,10 +91,11 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
           zoom: defaultTrackingZoom,
           disableDefaultUI: true,
           clickableIcons: false,
-          gestureHandling: 'greedy',
+          gestureHandling: 'cooperative',
           mapId: googleMapsMapId || undefined,
           styles: googleMapsMapId ? undefined : mapStyles,
         })
+        mapRef.current.addListener('dragstart', () => { followBusRef.current = false })
 
         const googleMaps = window.google?.maps || maps
         directionsRef.current.service = new googleMaps.DirectionsService()
@@ -150,10 +158,12 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
       label: String(busId || ''),
     })
 
-    map.panTo(busPoint)
     if (!hasFitInitialBoundsRef.current) {
+      map.setCenter(busPoint)
       map.setZoom(defaultTrackingZoom)
       hasFitInitialBoundsRef.current = true
+    } else if (followBusRef.current && map.getBounds() && !map.getBounds().contains(busPoint)) {
+      map.panTo(busPoint)
     }
   }, [busId, busPoint, routeDestination, mapReady])
 
@@ -214,6 +224,7 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
     directionsRef.current.requestId += 1
     directionsRef.current.renderer?.setMap(null)
     clearMapObjects(markersRef.current)
+    if (mapRef.current) window.google?.maps?.event?.clearInstanceListeners(mapRef.current)
   }, [])
 
   if (mapError) {
@@ -228,6 +239,10 @@ function GoogleRouteMap({ bus, targetStop, connected, trackingState }) {
   return (
     <div className="live-map google-live-map" aria-label="Google live bus route map">
       <div className="google-map-canvas" ref={canvasRef} />
+      <button className="map-recenter" type="button" aria-label="Centre on bus" title="Centre on bus" disabled={!busPoint} onClick={() => {
+        followBusRef.current = true
+        if (busPoint) mapRef.current?.panTo(busPoint)
+      }}><LocateFixed size={22} /></button>
       <div className="live-badge">
         <span className={connected ? 'pulse' : 'pulse offline'} />
         {trackingState?.label || 'Offline'}

@@ -71,7 +71,7 @@ function App() {
 }
 
 function StudentApp({ onGoAdmin }) {
-  const { session, restoring: authRestoring, persist: persistSession, updateProfile, logout } = useAccountSession('student')
+  const { session, restoring: authRestoring, restoreError, retryRestore, persist: persistSession, updateProfile, logout } = useAccountSession('student')
   const student = session?.student ?? null
   const [selectedBusId, setSelectedBusId] = useState('')
   const [buses, setBuses] = useState([])
@@ -143,8 +143,8 @@ function StudentApp({ onGoAdmin }) {
     await logout()
   }
 
-  if (authRestoring && !session) {
-    return <RestoreScreen />
+  if ((authRestoring || restoreError) && !session) {
+    return <RestoreScreen error={restoreError} onRetry={retryRestore} onLogout={logout} />
   }
 
   if (!session) {
@@ -174,6 +174,7 @@ function StudentApp({ onGoAdmin }) {
       />
 
       <StudentNotificationBanner notifications={notifications} />
+      {notifications.permissionMessage && <p className="notification-permission-message" role="status">{notifications.permissionMessage}</p>}
       {fleetError && <p role="alert">{fleetError}</p>}
 
       {activeView === 'dashboard' && (
@@ -223,15 +224,15 @@ function StudentApp({ onGoAdmin }) {
 }
 
 function AdminApp({ onGoStudent }) {
-  const { session, restoring: authRestoring, persist: persistSession, updateProfile, logout: handleAdminLogout } = useAccountSession('admin')
+  const { session, restoring: authRestoring, restoreError, retryRestore, persist: persistSession, updateProfile, logout: handleAdminLogout } = useAccountSession('admin')
 
   const handleAdminAuth = async (form) => {
     const nextSession = await loginAdmin(form)
     persistSession(nextSession)
   }
 
-  if (authRestoring && !session) {
-    return <RestoreScreen />
+  if ((authRestoring || restoreError) && !session) {
+    return <RestoreScreen error={restoreError} onRetry={retryRestore} onLogout={handleAdminLogout} />
   }
 
   if (!session || !isAdminRole(session.user?.role)) {
@@ -329,7 +330,7 @@ function PasswordChangeScreen({ accountType, onChangePassword, onLogout }) {
   )
 }
 
-function RestoreScreen() {
+function RestoreScreen({ error, onRetry, onLogout }) {
   return (
     <main className="auth-screen">
       <section className="brand-panel" aria-label="BusBuddy Student">
@@ -338,7 +339,11 @@ function RestoreScreen() {
         </div>
         <p>BUS COLLEGE</p>
         <h1>TRACKER</h1>
-        <span>Restoring secure session</span>
+        <span role="status">{error || 'Restoring secure session'}</span>
+        {error && <div className="restore-actions">
+          <button type="button" className="primary-button" onClick={onRetry}>Try again</button>
+          <button type="button" className="secondary-button" onClick={onLogout}>Sign out</button>
+        </div>}
       </section>
     </main>
   )

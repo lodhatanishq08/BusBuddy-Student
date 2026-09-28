@@ -9,6 +9,9 @@ export function useAccountSession(accountType) {
   const [session, setSession] = useState(null)
   const currentSession = useRef(null)
   const [restoring, setRestoring] = useState(true)
+  const [restoreError, setRestoreError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const retryRestore = useCallback(() => setAttempt((value) => value + 1), [])
   const persist = useCallback((next) => {
     currentSession.current = next
     setAuthToken(next.token)
@@ -28,6 +31,8 @@ export function useAccountSession(accountType) {
 
   useEffect(() => {
     let cancelled = false
+    setRestoring(true)
+    setRestoreError('')
     const matchesRole = (next) => accountType === 'admin' ? isAdminRole(next?.user?.role) : next?.user?.role === 'STUDENT'
     const onChanged = (event) => { if (!cancelled && matchesRole(event.detail)) persist(event.detail) }
     window.addEventListener(sessionChangedEvent, onChanged)
@@ -41,10 +46,15 @@ export function useAccountSession(accountType) {
     } else {
       setAuthToken(saved.token)
       const restore = accountType === 'admin' ? resumeAdminSession : resumeStudentSession
-      restore().then((next) => {
+      restore(saved).then((next) => {
         if (!cancelled) persist(next)
-      }).catch(() => {
-        if (!cancelled) { clear(); setAuthToken(null) }
+      }).catch((error) => {
+        if (cancelled || error.code === 'SESSION_CANCELLED') return
+        if ([401, 403].includes(error.response?.status)) {
+          clear(); setAuthToken(null)
+        } else {
+          setRestoreError('We could not reconnect. Your saved sign-in is still here. Check your connection and try again.')
+        }
       }).finally(() => { if (!cancelled) setRestoring(false) })
     }
     return () => {
@@ -53,11 +63,18 @@ export function useAccountSession(accountType) {
       window.removeEventListener(sessionChangedEvent, onChanged)
       window.removeEventListener(sessionExpiredEvent, clear)
     }
-  }, [accountType, key, persist, clear])
+  }, [accountType, key, persist, clear, attempt])
+
+  useEffect(() => {
+    if (!restoreError) return undefined
+    window.addEventListener('online', retryRestore)
+    return () => window.removeEventListener('online', retryRestore)
+  }, [restoreError, retryRestore])
 
   const logout = useCallback(async () => {
+    setRestoreError('')
     clear()
     await logoutSession()
   }, [clear])
-  return { session, restoring, persist, updateProfile, logout }
+  return { session, restoring, restoreError, retryRestore, persist, updateProfile, logout }
 }

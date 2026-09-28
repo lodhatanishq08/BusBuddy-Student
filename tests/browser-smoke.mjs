@@ -12,6 +12,7 @@ let requests = []
 let sockets = 0
 let role = 'STUDENT'
 let rejectRefresh = false
+let restoreUnavailable = false
 let expirePreferenceRequest = true
 let accessToken = 'browser-test-token'
 const session = () => ({
@@ -22,6 +23,8 @@ const session = () => ({
 await page.route('**/api/v1/**', async (route) => {
   const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
   requests.push(path)
+  if (path === '/auth/session' && restoreUnavailable) return route.fulfill({ status: 503, json: { error: { code: 'SERVER_ERROR' } } })
+  if (path === '/auth/session' && rejectRefresh) return route.fulfill({ status: 401, json: { error: { code: 'AUTH_INVALID' } } })
   if (path === '/auth/refresh' && rejectRefresh) return route.fulfill({ status: 401, json: { error: { code: 'AUTH_INVALID' } } })
   if (path === '/auth/refresh') accessToken = 'refreshed-browser-token'
   if (path === '/students/me/preferences' && expirePreferenceRequest) {
@@ -29,7 +32,7 @@ await page.route('**/api/v1/**', async (route) => {
     return route.fulfill({ status: 401, json: { error: { code: 'AUTH_INVALID' } } })
   }
   let data = {}
-  if (path === '/auth/login' || path === '/auth/refresh') data = session()
+  if (path === '/auth/login' || path === '/auth/refresh' || path === '/auth/session') data = session()
   if (path === '/students/me/preferences') data = { ...session().student, ...route.request().postDataJSON() }
   if (path === '/buses') data = [{ busId: 'bus_14', displayName: 'Bus 14', active: true }, { busId: 'bus_15', displayName: 'Bus 15', active: true }]
   if (/^\/buses\/bus_\d+$/.test(path)) data = { busId: path.split('/').at(-1), routeId: null }
@@ -74,6 +77,21 @@ try {
 
   await page.reload()
   await page.getByRole('heading', { name: 'Test Student' }).waitFor()
+  await page.waitForLoadState('networkidle')
+  restoreUnavailable = true
+  requests = []
+  await page.reload()
+  await page.getByRole('button', { name: 'Try again', exact: true }).waitFor()
+  assert.ok(await page.evaluate(() => localStorage.getItem('busbuddy.session')), 'Network failures must retain the saved login')
+  assert.ok(requests.every((path) => path === '/auth/session'), 'Unvalidated saved sessions must not start tracking')
+  restoreUnavailable = false
+  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  await page.getByRole('heading', { name: 'Test Student' }).waitFor()
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.screenshot({ path: `../Docs/student-${width}-verification.png`, fullPage: true })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Student overflow at ${width}px: ${await page.evaluate(() => [...document.querySelectorAll('body *')].filter((node) => node.getBoundingClientRect().right > innerWidth).map((node) => node.className).slice(0, 15).join(', '))}`)
+  }
   await page.getByRole('button', { name: 'Log out', exact: true }).click()
   await page.getByRole('button', { name: 'Continue', exact: true }).waitFor()
   await page.waitForTimeout(150)
@@ -86,7 +104,7 @@ try {
   requests = []
   await page.reload()
   await page.getByRole('button', { name: 'Continue', exact: true }).waitFor()
-  assert.deepEqual(requests, ['/auth/refresh'], 'Rejected saved sessions must not start bus requests')
+  assert.ok(requests.every((path) => ['/auth/session', '/auth/refresh'].includes(path)), 'Rejected saved sessions must not start bus requests')
   assert.equal(await page.evaluate(() => localStorage.getItem('busbuddy.session')), null)
 
   await page.getByRole('button', { name: 'Login as Admin' }).click()
@@ -97,6 +115,13 @@ try {
   await page.locator('input[name=password]').fill('test-password')
   await page.getByRole('button', { name: 'Continue to Admin' }).click()
   await page.getByRole('heading', { name: 'Schedule Time' }).waitFor()
+  await page.reload()
+  await page.getByRole('heading', { name: 'Schedule Time' }).waitFor()
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Admin overflow at ${width}px`)
+    await page.screenshot({ path: `../Docs/admin-${width}-verification.png`, fullPage: true })
+  }
   assert.deepEqual(errors, [])
   console.log('Browser checks passed: anonymous idle, dynamic fleet, bounded requests, preference save across token refresh, reload, logout, expired-session rejection, admin login/protection; no page errors.')
 } finally { await browser.close() }

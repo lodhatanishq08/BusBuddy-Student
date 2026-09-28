@@ -89,23 +89,43 @@ test('hidden trip state never emits old coordinates as live', async () => {
   assert.equal(locations, 0)
 })
 
-test('simultaneous session refreshes rotate the cookie only once', async () => {
+test('simultaneous token refreshes share one request', async () => {
   reply = async () => ({ user: { role: 'STUDENT' }, accessToken: 'refreshed' })
-  const sessions = await Promise.all([api.resumeStudentSession(), api.resumeStudentSession(), api.getBackendAuthToken(true)])
+  const sessions = await Promise.all([api.getBackendAuthToken(true), api.getBackendAuthToken(true), api.getBackendAuthToken(true)])
   assert.equal(calls.filter((request) => request.url === '/auth/refresh').length, 1)
-  assert.equal(sessions[0].token, 'refreshed')
+  assert.equal(sessions[0], 'refreshed')
 })
 
 test('a delayed refresh cannot restore authentication after logout', async () => {
   let release
   reply = (config) => config.url === '/auth/refresh' ? new Promise((resolve) => { release = resolve }) : {}
-  const refresh = api.resumeStudentSession()
+  const refresh = api.getBackendAuthToken(true)
   const rejection = assert.rejects(refresh)
   await flush()
   await api.logoutSession()
   release({ user: { role: 'STUDENT' }, accessToken: 'obsolete' })
   await rejection
   assert.equal(await api.getBackendAuthToken(), null)
+})
+
+test('a delayed saved-session validation cannot undo logout', async () => {
+  let release
+  reply = (config) => config.url === '/auth/session' ? new Promise((resolve) => { release = resolve }) : {}
+  const restore = api.resumeStudentSession({ user: { userId: 'student' } })
+  const rejection = assert.rejects(restore, { code: 'SESSION_CANCELLED' })
+  await flush()
+  await api.logoutSession()
+  release({ user: { userId: 'student', role: 'STUDENT' } })
+  await rejection
+  assert.equal(await api.getBackendAuthToken(), null)
+})
+
+test('saved-session restore validates the server profile without refreshing a valid token', async () => {
+  reply = () => ({ user: { userId: 'student', role: 'STUDENT' }, student: { name: 'Current name' } })
+  const session = await api.resumeStudentSession({ token: 'test-access', user: { userId: 'student' } })
+  assert.equal(session.student.name, 'Current name')
+  assert.deepEqual(calls.map((call) => call.url), ['/auth/session'])
+  await assert.rejects(api.resumeStudentSession({ user: { userId: 'different-user' } }))
 })
 
 test('failed initial metadata load retries slowly and unsubscribe cancels retries', async (context) => {
