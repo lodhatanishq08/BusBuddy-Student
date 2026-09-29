@@ -13,6 +13,7 @@ let sockets = 0
 let role = 'STUDENT'
 let rejectRefresh = false
 let restoreUnavailable = false
+let restoreMissing = false
 let expirePreferenceRequest = true
 let accessToken = 'browser-test-token'
 const session = () => ({
@@ -24,6 +25,7 @@ await page.route('**/api/v1/**', async (route) => {
   const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
   requests.push(path)
   if (path === '/auth/session' && restoreUnavailable) return route.fulfill({ status: 503, json: { error: { code: 'SERVER_ERROR' } } })
+  if (path === '/auth/session' && restoreMissing) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND' } } })
   if (path === '/auth/session' && rejectRefresh) return route.fulfill({ status: 401, json: { error: { code: 'AUTH_INVALID' } } })
   if (path === '/auth/refresh' && rejectRefresh) return route.fulfill({ status: 401, json: { error: { code: 'AUTH_INVALID' } } })
   if (path === '/auth/refresh') accessToken = 'refreshed-browser-token'
@@ -85,6 +87,17 @@ try {
   assert.ok(await page.evaluate(() => localStorage.getItem('busbuddy.session')), 'Network failures must retain the saved login')
   assert.ok(requests.every((path) => path === '/auth/session'), 'Unvalidated saved sessions must not start tracking')
   restoreUnavailable = false
+  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  await page.getByRole('heading', { name: 'Test Student' }).waitFor()
+  restoreMissing = true
+  requests = []
+  await page.reload()
+  await page.getByText("BusBuddy's sign-in service is unavailable.", { exact: false }).waitFor()
+  const beforeRetry = requests.filter((path) => path === '/auth/session').length
+  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  await page.getByText('Still unable to reconnect.', { exact: false }).waitFor()
+  assert.equal(requests.filter((path) => path === '/auth/session').length, beforeRetry + 1, 'Retry must request session again after a 404')
+  restoreMissing = false
   await page.getByRole('button', { name: 'Try again', exact: true }).click()
   await page.getByRole('heading', { name: 'Test Student' }).waitFor()
   for (const width of [320, 390, 768, 1440]) {

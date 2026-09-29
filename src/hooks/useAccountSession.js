@@ -53,7 +53,10 @@ export function useAccountSession(accountType) {
         if ([401, 403].includes(error.response?.status)) {
           clear(); setAuthToken(null)
         } else {
-          setRestoreError('We could not reconnect. Your saved sign-in is still here. Check your connection and try again.')
+          const prefix = attempt > 0 ? 'Still unable to reconnect. ' : ''
+          setRestoreError(error.response?.status === 404
+            ? `${prefix}BusBuddy's sign-in service is unavailable. Please contact the administrator.`
+            : `${prefix}Your saved sign-in is still here. Check your connection and try again.`)
         }
       }).finally(() => { if (!cancelled) setRestoring(false) })
     }

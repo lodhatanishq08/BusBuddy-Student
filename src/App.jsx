@@ -144,7 +144,7 @@ function StudentApp({ onGoAdmin }) {
   }
 
   if ((authRestoring || restoreError) && !session) {
-    return <RestoreScreen error={restoreError} onRetry={retryRestore} onLogout={logout} />
+    return <RestoreScreen error={restoreError} loading={authRestoring} onRetry={retryRestore} onLogout={logout} />
   }
 
   if (!session) {
@@ -232,7 +232,7 @@ function AdminApp({ onGoStudent }) {
   }
 
   if ((authRestoring || restoreError) && !session) {
-    return <RestoreScreen error={restoreError} onRetry={retryRestore} onLogout={handleAdminLogout} />
+    return <RestoreScreen error={restoreError} loading={authRestoring} onRetry={retryRestore} onLogout={handleAdminLogout} />
   }
 
   if (!session || !isAdminRole(session.user?.role)) {
@@ -330,7 +330,7 @@ function PasswordChangeScreen({ accountType, onChangePassword, onLogout }) {
   )
 }
 
-function RestoreScreen({ error, onRetry, onLogout }) {
+function RestoreScreen({ error, loading, onRetry, onLogout }) {
   return (
     <main className="auth-screen">
       <section className="brand-panel" aria-label="BusBuddy Student">
@@ -339,10 +339,10 @@ function RestoreScreen({ error, onRetry, onLogout }) {
         </div>
         <p>BUS COLLEGE</p>
         <h1>TRACKER</h1>
-        <span role="status">{error || 'Restoring secure session'}</span>
+        <span role="status">{loading ? 'Checking your sign-in...' : error}</span>
         {error && <div className="restore-actions">
-          <button type="button" className="primary-button" onClick={onRetry}>Try again</button>
-          <button type="button" className="secondary-button" onClick={onLogout}>Sign out</button>
+          <button type="button" className="primary-button" onClick={onRetry} disabled={loading}>{loading ? 'Checking...' : 'Try again'}</button>
+          <button type="button" className="secondary-button" onClick={onLogout} disabled={loading}>Sign out</button>
         </div>}
       </section>
     </main>
