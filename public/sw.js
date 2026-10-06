@@ -1,4 +1,4 @@
-const CACHE_NAME = 'busbuddy-student-v7'
+const CACHE_NAME = 'busbuddy-student-v8'
 const APP_SHELL = ['/', '/manifest.webmanifest', '/pwa-icon.svg']
 
 self.addEventListener('push', (event) => {

@@ -52,6 +52,9 @@ backendApi.interceptors.request.use((config) => {
 // Coalesce simultaneous expired-token responses into one refresh.
 backendApi.interceptors.response.use((response) => response, async (error) => {
   const config = error.config
+  // A password-check failure is not an expired access token. Never refresh or
+  // automatically replay this sensitive mutation.
+  if (config?.url === '/auth/change-password') throw error
   if (error.response?.status !== 401 || !config || config._retried || !currentAccessToken || config.url === '/auth/logout') throw error
   config._retried = true
   const failedToken = config.headers?.Authorization
@@ -146,8 +149,15 @@ export async function resumeAdminSession(saved) {
   return session
 }
 
-export async function changePassword(password) {
-  const { data } = await backendApi.post('/auth/change-password', { password })
+export async function changePassword({ currentPassword, password }) {
+  const { data } = await backendApi.post('/auth/change-password', { currentPassword, password })
+  // Invalidates in-flight refreshes as well as the token used for this request.
+  setAuthToken(null)
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('busbuddy.session')
+    localStorage.removeItem('busbuddy.admin.session')
+  }
+  notifySession(sessionExpiredEvent)
   return data.data
 }
 
@@ -206,6 +216,15 @@ export function userFriendlyErrorMessage(error, fallback = 'Something went wrong
   const code = String(apiError?.code || error?.code || '').toUpperCase()
   const status = Number(error?.response?.status || 0)
   const rawMessage = apiError?.message || error?.response?.data?.message || error?.message || ''
+
+  if (status === 429 || code === 'RATE_LIMIT_EXCEEDED') {
+    const seconds = Number(error?.response?.headers?.['retry-after'])
+    return Number.isFinite(seconds) && seconds > 0
+      ? `Too many attempts. Please try again in ${Math.ceil(seconds)} seconds.`
+      : 'Too many attempts. Please wait a minute before trying again.'
+  }
+  if (code === 'CURRENT_PASSWORD_REQUIRED') return 'Enter your current password.'
+  if (code === 'INVALID_PASSWORD') return 'Your new password must be at least 8 characters.'
 
   if (status === 401 || code.includes('AUTH') || code.includes('TOKEN')) {
     return 'Your session has expired. Please sign in again.'

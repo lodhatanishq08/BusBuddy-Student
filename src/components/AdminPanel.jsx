@@ -184,7 +184,8 @@ export function AdminPanel({ session, onLogout }) {
   const addStudentUser = (event) => {
     event.preventDefault()
     runAdminAction(async () => {
-      await createAdminStudent(studentForm)
+      const selectedBus = dashboard.buses.find((bus) => bus.busId === studentForm.busId)
+      await createAdminStudent({ ...studentForm, routeId: selectedBus?.routeId || 'ROUTE-CURRENT' })
       setStudentForm({ name: '', email: '', password: '', studentCode: '', busId: '' })
     }, t.studentCreated)
   }
@@ -571,7 +572,7 @@ function CreateDriverCard({ form, onChange, onSubmit, saving }) {
       <label>
         Password
         <div className="admin-password-row">
-          <input type="password" value={form.password} onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))} placeholder="Minimum 8 characters" required />
+          <input type="password" minLength={8} autoComplete="new-password" value={form.password} onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))} placeholder="Minimum 8 characters" required />
           <button type="button" onClick={() => onChange((current) => ({ ...current, password: generateInitialPassword() }))}>
             <KeyRound size={15} />
           </button>
@@ -646,7 +647,7 @@ function UserManagementScreen({
           <label>
             Initial password
             <div className="admin-password-row">
-              <input type="password" value={adminForm.password} onChange={(event) => onAdminFormChange((current) => ({ ...current, password: event.target.value }))} required />
+              <input type="password" minLength={8} autoComplete="new-password" value={adminForm.password} onChange={(event) => onAdminFormChange((current) => ({ ...current, password: event.target.value }))} required />
               <button type="button" onClick={() => onAdminFormChange((current) => ({ ...current, password: generateInitialPassword() }))}>
                 <KeyRound size={15} />
               </button>
@@ -765,7 +766,7 @@ function CreateStudentCard({ form, buses, onChange, onSubmit, saving, t }) {
       <label>
         Initial password
         <div className="admin-password-row">
-          <input type="password" value={form.password} onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))} placeholder="Minimum 8 characters" required />
+          <input type="password" minLength={8} autoComplete="new-password" value={form.password} onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))} placeholder="Minimum 8 characters" required />
           <button type="button" onClick={() => onChange((current) => ({ ...current, password: generateInitialPassword() }))}>
             <KeyRound size={15} />
           </button>
@@ -1100,7 +1101,7 @@ const translations = {
     studentCreated: 'Student account created. Share the initial password with the student; they must change it on first login.',
     userUpdated: 'User account updated.',
     userDeleted: 'User deleted.',
-    passwordReset: 'Initial password reset. User must change it on next login.',
+    passwordReset: 'Initial password reset. Existing sessions are signed out; the user must change this password on next login.',
     whitelistUpdated: 'Student whitelist updated.',
   },
   hi: {

@@ -77,6 +77,7 @@ function StudentApp({ onGoAdmin }) {
   const [buses, setBuses] = useState([])
   const [fleetError, setFleetError] = useState('')
   const [activeView, setActiveView] = useState('dashboard')
+  const [authNotice, setAuthNotice] = useState('')
   const studentReady = Boolean(session && student && !authRestoring && !session.user?.mustChangePassword)
   const tracker = useBusTracker(student, selectedBusId, { enabled: studentReady })
   const notifications = useStudentNotifications(studentReady)
@@ -134,7 +135,8 @@ function StudentApp({ onGoAdmin }) {
   }
 
   const handleSetPrimaryBus = async (busId) => {
-    await handleSaveStudent({ busId })
+    const selected = buses.find((bus) => displayBusId(bus.busId) === displayBusId(busId))
+    await handleSaveStudent({ busId, routeId: selected?.routeId ?? null, pinnedStopId: null })
   }
 
   const handleLogout = async () => {
@@ -150,6 +152,7 @@ function StudentApp({ onGoAdmin }) {
   if (!session) {
     return (
       <AuthScreen
+        notice={authNotice}
         onSubmit={handleAuth}
         onGoAdmin={onGoAdmin}
       />
@@ -157,9 +160,10 @@ function StudentApp({ onGoAdmin }) {
   }
 
   if (session.user?.mustChangePassword) {
-    return <PasswordChangeScreen accountType="student" onChangePassword={async (password) => {
-      const user = await changePassword(password)
-      updateProfile({ user }, session.user.userId)
+    return <PasswordChangeScreen accountType="student" onChangePassword={async (fields) => {
+      await changePassword(fields)
+      setAuthNotice('Password changed. Sign in with your new password.')
+      await handleLogout()
     }} onLogout={handleLogout} />
   }
 
@@ -224,7 +228,8 @@ function StudentApp({ onGoAdmin }) {
 }
 
 function AdminApp({ onGoStudent }) {
-  const { session, restoring: authRestoring, restoreError, retryRestore, persist: persistSession, updateProfile, logout: handleAdminLogout } = useAccountSession('admin')
+  const { session, restoring: authRestoring, restoreError, retryRestore, persist: persistSession, logout: handleAdminLogout } = useAccountSession('admin')
+  const [authNotice, setAuthNotice] = useState('')
 
   const handleAdminAuth = async (form) => {
     const nextSession = await loginAdmin(form)
@@ -239,6 +244,7 @@ function AdminApp({ onGoStudent }) {
     return (
       <AuthScreen
         accountType="admin"
+        notice={authNotice}
         onSubmit={handleAdminAuth}
         onGoStudent={onGoStudent}
       />
@@ -246,9 +252,10 @@ function AdminApp({ onGoStudent }) {
   }
 
   if (session.user?.mustChangePassword) {
-    return <PasswordChangeScreen accountType="admin" onChangePassword={async (password) => {
-      const user = await changePassword(password)
-      updateProfile({ user }, session.user.userId)
+    return <PasswordChangeScreen accountType="admin" onChangePassword={async (fields) => {
+      await changePassword(fields)
+      setAuthNotice('Password changed. Sign in with your new password.')
+      await handleAdminLogout()
     }} onLogout={handleAdminLogout} />
   }
 
@@ -256,6 +263,7 @@ function AdminApp({ onGoStudent }) {
 }
 
 function PasswordChangeScreen({ accountType, onChangePassword, onLogout }) {
+  const [currentPassword, setCurrentPassword] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -265,6 +273,10 @@ function PasswordChangeScreen({ accountType, onChangePassword, onLogout }) {
   const submit = async (event) => {
     event.preventDefault()
     setError('')
+    if (!currentPassword) {
+      setError('Enter your current or temporary password.')
+      return
+    }
     if (password.length < 8) {
       setError('Password must be at least 8 characters.')
       return
@@ -275,9 +287,11 @@ function PasswordChangeScreen({ accountType, onChangePassword, onLogout }) {
     }
     setLoading(true)
     try {
-      await onChangePassword(password)
+      await onChangePassword({ currentPassword, password })
     } catch (err) {
-      setError(authErrorMessage(err))
+      setError(err.response?.status === 401
+        ? 'Your current password is incorrect, or your sign-in has expired. Check the password or sign out and sign in again.'
+        : authErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -287,13 +301,23 @@ function PasswordChangeScreen({ accountType, onChangePassword, onLogout }) {
     <main className="auth-screen">
       <form className="auth-card" onSubmit={submit}>
         <h2>Set New Password</h2>
-        <p className="hint">Your {accountType} account was created with an initial password. Choose a private password to continue.</p>
+        <p className="hint">Enter the current or temporary password for your {accountType} account, then choose a new password. You will sign in again afterward.</p>
+        <label>
+          Current password
+          <input name="currentPassword" type={showPassword ? 'text' : 'password'} autoComplete="current-password"
+            value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)}
+            placeholder="Current or temporary password" required disabled={loading} />
+        </label>
         <label>
           New password
           <div className="password-input-wrap">
             <input
               type={showPassword ? 'text' : 'password'}
               value={password}
+              name="password"
+              autoComplete="new-password"
+              minLength={8}
+              disabled={loading}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Minimum 8 characters"
               required
@@ -313,16 +337,20 @@ function PasswordChangeScreen({ accountType, onChangePassword, onLogout }) {
           <input
             type={showPassword ? 'text' : 'password'}
             value={confirmPassword}
+            name="confirmPassword"
+            autoComplete="new-password"
+            minLength={8}
+            disabled={loading}
             onChange={(event) => setConfirmPassword(event.target.value)}
             required
           />
         </label>
-        {error && <p className="error-text">{error}</p>}
+        {error && <p className="error-text" role="alert">{error}</p>}
         <button className="primary-button" type="submit" disabled={loading}>
           {loading ? <RefreshCw className="spin" size={18} /> : <ShieldCheck size={18} />}
           Save password
         </button>
-        <button className="outline-button" type="button" onClick={onLogout}>
+        <button className="outline-button" type="button" onClick={onLogout} disabled={loading}>
           Logout
         </button>
       </form>
@@ -350,6 +378,7 @@ function RestoreScreen({ error, loading, onRetry, onLogout }) {
 }
 
 function AuthScreen({
+  notice,
   accountType = 'student',
   onSubmit,
   onGoAdmin,
@@ -392,6 +421,7 @@ function AuthScreen({
       </section>
 
       <form className="auth-card" onSubmit={submit}>
+        {notice && <p className="hint" role="status">{notice}</p>}
         <div className="segmented account-options" role="tablist" aria-label="Login option">
           <button
             type="button"
@@ -651,6 +681,7 @@ function StopManager({ student, targetStop, onSave }) {
   const [alias, setAlias] = useState(student.stopAlias || '')
   const [customPin, setCustomPin] = useState(student.customPin || null)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   const save = async () => {
     await saveLocation(customPin)
@@ -658,6 +689,11 @@ function StopManager({ student, targetStop, onSave }) {
 
   const saveLocation = async (pin) => {
     if (!pin) return
+    if (!hasCoordinates(pin) || Math.abs(pin.lat) > 90 || Math.abs(pin.lng) > 180) {
+      setSaveError('Choose a valid location on the map.')
+      return
+    }
+    setSaveError('')
     setSaving(true)
     try {
       await onSave({
@@ -665,6 +701,8 @@ function StopManager({ student, targetStop, onSave }) {
         stopAlias: alias,
         customPin: pin,
       })
+    } catch (error) {
+      setSaveError(userFriendlyErrorMessage(error, 'Your location could not be saved. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -672,6 +710,7 @@ function StopManager({ student, targetStop, onSave }) {
 
   return (
     <section className="screen marked-screen">
+      {saveError && <p className="error-text" role="alert">{saveError}</p>}
       <div className="section-title marked-title">
         <Settings2 size={20} />
         <h3>Marked Location</h3>
@@ -765,7 +804,6 @@ function displayBusId(busId) {
 }
 
 function authErrorMessage(error) {
-  console.warn('BusBuddy auth failed', error)
   return userFriendlyErrorMessage(error, 'Sign in failed. Please check your details and try again.')
 }
 

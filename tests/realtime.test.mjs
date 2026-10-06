@@ -163,3 +163,44 @@ test('slow logout disables tracking immediately and completes before the next lo
   await logout
   assert.equal((await login).token, 'new-session')
 })
+
+test('password change sends both fields, clears authentication and cancels a late refresh', async () => {
+  let finishRefresh
+  reply = (config) => config.url === '/auth/refresh'
+    ? new Promise((resolve) => { finishRefresh = resolve }) : { userId: 'student', mustChangePassword: false }
+  const refresh = api.getBackendAuthToken(true)
+  const rejectedRefresh = assert.rejects(refresh)
+  await flush()
+  await api.changePassword({ currentPassword: 'temporary-test', password: 'replacement-test' })
+  const request = calls.find((call) => call.url === '/auth/change-password')
+  assert.deepEqual(JSON.parse(request.data), { currentPassword: 'temporary-test', password: 'replacement-test' })
+  assert.equal(await api.getBackendAuthToken(), null)
+  finishRefresh({ user: { role: 'STUDENT' }, accessToken: 'obsolete-token' })
+  await rejectedRefresh
+  assert.equal(await api.getBackendAuthToken(), null)
+})
+
+test('wrong current password is not refreshed or replayed and keeps the current session', async () => {
+  reply = (config) => {
+    throw Object.assign(new Error('Current password is incorrect.'), {
+      config, response: { status: 401, data: { error: { code: 'AUTH_INVALID' } } },
+    })
+  }
+  await assert.rejects(api.changePassword({ currentPassword: 'wrong-test', password: 'replacement-test' }))
+  assert.deepEqual(calls.map((call) => call.url), ['/auth/change-password'])
+  assert.equal(await api.getBackendAuthToken(), 'test-access')
+})
+
+test('throttled requests show the retry delay instead of an authentication error', () => {
+  assert.equal(api.userFriendlyErrorMessage({ response: {
+    status: 429, headers: { 'retry-after': '37' }, data: { error: { code: 'RATE_LIMIT_EXCEEDED' } },
+  } }), 'Too many attempts. Please try again in 37 seconds.')
+})
+
+test('student creation preserves the selected route and canonical bus identifier', async () => {
+  reply = () => ({})
+  await api.createAdminStudent({ name: 'Student', email: 'test@example.edu', password: 'temporary-test', busId: '14', routeId: 'route_other' })
+  assert.deepEqual(JSON.parse(calls[0].data), {
+    name: 'Student', email: 'test@example.edu', password: 'temporary-test', busId: 'bus_14', routeId: 'route_other',
+  })
+})
