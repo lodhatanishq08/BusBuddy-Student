@@ -102,6 +102,12 @@ try {
   await assertFeedbackVisible()
   assert.equal(await page.locator('.active-preset .admin-preset-title').textContent(), 'Morning route 2')
   assert.equal(await page.locator('.admin-preset-card').count(), 2, 'Activation must not create a duplicate summary')
+  const reapplied = page.waitForResponse((response) => response.url().endsWith('/admin/assignment-presets/preset_2/activate') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Reapply assignments', exact: true }).click()
+  await reapplied
+  await page.getByRole('status').filter({ hasText: 'Preset activated' }).waitFor()
+  assert.equal(await page.locator('.active-preset .admin-preset-title').textContent(), 'Morning route 2', 'Reapply must keep the selected preset active')
+  assert.equal(await page.locator('.admin-preset-card').count(), 2, 'Reapply must not create another preset')
 
   await page.getByRole('button', { name: 'Switch to Hindi' }).click()
   await page.getByRole('heading', { name: 'सहेजी गई आवंटन योजनाएँ' }).waitFor()

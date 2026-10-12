@@ -534,11 +534,10 @@ function AssignScreen(props) {
               ))}
             </div>
             <div className="admin-preset-actions">
-              {!preset.active && (
-                <button className="admin-activate-btn" type="button" onClick={() => props.onActivatePreset(preset.presetId)} disabled={props.saving}>
-                  <CheckCircle2 size={16} /> {props.t.setActive}
-                </button>
-              )}
+              <button className="admin-activate-btn" type="button" onClick={() => props.onActivatePreset(preset.presetId)} disabled={props.saving}>
+                {preset.active ? <RefreshCw size={16} /> : <CheckCircle2 size={16} />}
+                {preset.active ? props.t.reapplyPreset : props.t.setActive}
+              </button>
               <button className="admin-icon-inline" type="button" onClick={() => props.onEditPreset(preset)} disabled={props.saving || preset.active} aria-label={`${props.t.editPreset}: ${preset.name}`} title={preset.active ? props.t.activePresetLocked : props.t.editPreset}>
                 <Pencil size={16} />
               </button>
