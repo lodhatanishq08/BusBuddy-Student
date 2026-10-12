@@ -197,10 +197,23 @@ test('throttled requests show the retry delay instead of an authentication error
   } }), 'Too many attempts. Please try again in 37 seconds.')
 })
 
-test('student creation preserves the selected route and canonical bus identifier', async () => {
-  reply = () => ({})
-  await api.createAdminStudent({ name: 'Student', email: 'test@example.edu', password: 'temporary-test', busId: '14', routeId: 'route_other' })
+test('student self-registration sends only username and password with no email or default bus', async () => {
+  reply = () => ({ user: { userId: 'new-student', username: 'student_1', email: null, role: 'STUDENT' }, student: { name: 'student_1' }, accessToken: 'signup-token' })
+  const session = await api.registerStudent({ username: 'student_1', password: 'chosen-password', email: 'ignored@example.edu', role: 'SUPER_ADMIN' })
+  assert.equal(calls[0].url, '/auth/register')
   assert.deepEqual(JSON.parse(calls[0].data), {
-    name: 'Student', email: 'test@example.edu', password: 'temporary-test', busId: 'bus_14', routeId: 'route_other',
+    username: 'student_1', password: 'chosen-password',
   })
+  assert.equal(session.token, 'signup-token')
+  assert.equal(session.user.email, null)
+  assert.equal(session.user.role, 'STUDENT')
+})
+
+test('student login uses a username while Admin login continues using email', async () => {
+  reply = () => ({ user: { role: 'STUDENT' }, accessToken: 'student-token' })
+  await api.loginStudent({ username: 'student_1', password: 'chosen-password' })
+  assert.deepEqual(JSON.parse(calls[0].data), { username: 'student_1', password: 'chosen-password' })
+  reply = () => ({ user: { role: 'SUPER_ADMIN' }, accessToken: 'admin-token' })
+  await api.loginAdmin({ email: 'admin@example.edu', password: 'admin-password' })
+  assert.deepEqual(JSON.parse(calls[1].data), { email: 'admin@example.edu', password: 'admin-password' })
 })

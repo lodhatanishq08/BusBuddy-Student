@@ -2,6 +2,12 @@
 
 Mobile-first React PWA for students to track their assigned college bus in realtime.
 
+## Student Accounts
+
+Students choose **Create account** on the Student sign-in screen and register with a unique username, password and password confirmation. No email or Admin-created profile is required. Sign in uses username/password; existing email-only accounts can enter their email in the same field. Admin login still uses email and password.
+
+Deploy the matching Backend and apply migration `008_student_usernames` before this PWA. Super Admin Users now manages self-registered students rather than creating them or uploading email whitelists. Public username signup does not verify college membership. Forgotten passwords use the existing Super Admin reset process. Real credentials require HTTPS.
+
 ## Stack
 
 - React + Vite frontend

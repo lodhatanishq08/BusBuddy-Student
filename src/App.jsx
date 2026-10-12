@@ -21,6 +21,7 @@ import {
 import {
   loginAdmin,
   loginStudent,
+  registerStudent,
   changePassword,
   isAdminRole,
   loadBuses,
@@ -120,8 +121,8 @@ function StudentApp({ onGoAdmin }) {
     return () => controller.abort()
   }, [studentReady, student?.userId, student?.busId])
 
-  const handleAuth = async (form) => {
-    const nextSession = await loginStudent(form)
+  const handleAuth = async (form, mode) => {
+    const nextSession = await (mode === 'register' ? registerStudent(form) : loginStudent(form))
     persistSession(nextSession)
     setSelectedBusId(savedBusId(nextSession))
   }
@@ -386,11 +387,24 @@ function AuthScreen({
 }) {
   const [form, setForm] = useState({
     email: '',
+    username: '',
     password: '',
+    confirmPassword: '',
   })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+
+  const [mode, setMode] = useState('login')
+  const isAdmin = accountType === 'admin'
+  const isRegistering = !isAdmin && mode === 'register'
+
+  const changeMode = (next) => {
+    setMode(next)
+    setError('')
+    setShowPassword(false)
+    setForm((current) => ({ ...current, password: '', confirmPassword: '' }))
+  }
 
   const updateField = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -399,11 +413,15 @@ function AuthScreen({
   const submit = async (event) => {
     event.preventDefault()
     setError('')
+    if (isRegistering && form.password !== form.confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
     setLoading(true)
     try {
-      await onSubmit(form)
+      await onSubmit(form, isRegistering ? 'register' : 'login')
     } catch (err) {
-      setError(err.response?.status === 401 ? 'Email or password is incorrect.' : authErrorMessage(err))
+      setError(err.response?.status === 401 ? 'Sign-in details are incorrect or this account is unavailable.' : authErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -427,6 +445,9 @@ function AuthScreen({
             type="button"
             className={accountType === 'student' ? 'active' : ''}
             onClick={onGoStudent}
+            role="tab"
+            aria-selected={!isAdmin}
+            disabled={loading}
           >
             Login as Student
           </button>
@@ -434,19 +455,37 @@ function AuthScreen({
             type="button"
             className={accountType === 'admin' ? 'active' : ''}
             onClick={onGoAdmin}
+            role="tab"
+            aria-selected={isAdmin}
+            disabled={loading}
           >
             Login as Admin
           </button>
         </div>
 
+        {!isAdmin && (
+          <div className="segmented" role="tablist" aria-label="Student account">
+            <button type="button" role="tab" aria-selected={!isRegistering} className={!isRegistering ? 'active' : ''} onClick={() => changeMode('login')} disabled={loading}>Sign in</button>
+            <button type="button" role="tab" aria-selected={isRegistering} className={isRegistering ? 'active' : ''} onClick={() => changeMode('register')} disabled={loading}>Create account</button>
+          </div>
+        )}
+
         <label>
-          Email
+          {isAdmin ? 'Email' : 'Username'}
           <input
-            name="email"
-            type="email"
-            value={form.email}
+            name={isAdmin ? 'email' : 'username'}
+            type={isAdmin ? 'email' : 'text'}
+            value={isAdmin ? form.email : form.username}
             onChange={updateField}
-            placeholder={accountType === 'admin' ? 'admin@college.edu' : 'student@college.edu'}
+            placeholder={isAdmin ? 'admin@college.edu' : isRegistering ? 'Choose a username' : 'Username or existing account email'}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            minLength={isRegistering ? 3 : undefined}
+            maxLength={isRegistering ? 32 : 254}
+            pattern={isRegistering ? '[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,31}' : undefined}
+            title={isRegistering ? '3-32 letters, numbers, dots, underscores or hyphens; start with a letter or number.' : undefined}
+            disabled={loading}
             required
           />
         </label>
@@ -460,6 +499,9 @@ function AuthScreen({
               value={form.password}
               onChange={updateField}
               placeholder="Minimum 8 characters"
+              autoComplete={isRegistering ? 'new-password' : 'current-password'}
+              minLength={isRegistering ? 8 : undefined}
+              disabled={loading}
               required
             />
             <button
@@ -468,17 +510,24 @@ function AuthScreen({
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               title={showPassword ? 'Hide password' : 'Show password'}
               onClick={() => setShowPassword((current) => !current)}
+              disabled={loading}
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
         </label>
 
-        {error && <p className="error-text">{error}</p>}
+        {isRegistering && <label>
+          Confirm password
+          <input name="confirmPassword" type={showPassword ? 'text' : 'password'} value={form.confirmPassword}
+            onChange={updateField} autoComplete="new-password" minLength={8} required disabled={loading} />
+        </label>}
+
+        {error && <p className="error-text" role="alert">{error}</p>}
 
         <button className="primary-button" type="submit" disabled={loading}>
           {loading ? <RefreshCw className="spin" size={18} /> : <ShieldCheck size={18} />}
-          {accountType === 'admin' ? 'Continue to Admin' : 'Continue'}
+          {isAdmin ? 'Continue to Admin' : isRegistering ? 'Create account' : 'Continue'}
         </button>
       </form>
     </main>

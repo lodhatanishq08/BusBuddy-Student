@@ -24,7 +24,6 @@ import {
   activateAssignmentPreset,
   createAdminBus,
   createAdminDriver,
-  createAdminStudent,
   createAdminUser,
   createAssignmentPreset,
   deleteAdminUser,
@@ -32,12 +31,10 @@ import {
   isSuperAdminRole,
   loadAdminDashboard,
   loadAdminUsers,
-  loadStudentWhitelist,
   resetAdminUserPassword as resetUserPasswordRequest,
   saveAdminSchedules,
   updateAssignmentPreset,
   updateAdminUserStatus as updateUserStatusRequest,
-  uploadStudentWhitelist,
   userFriendlyErrorMessage,
 } from '../services/api'
 import './admin.css'
@@ -83,12 +80,9 @@ export function AdminPanel({ session, onLogout }) {
   const [trackBusId, setTrackBusId] = useState('')
   const [busForm, setBusForm] = useState({ displayNumber: '', displayName: '' })
   const [driverForm, setDriverForm] = useState({ displayName: '', email: '', password: '' })
-  const [studentForm, setStudentForm] = useState({ name: '', email: '', password: '', studentCode: '', busId: '' })
   const [users, setUsers] = useState([])
-  const [whitelist, setWhitelist] = useState([])
   const [userRoleFilter, setUserRoleFilter] = useState('ALL')
   const [adminUserForm, setAdminUserForm] = useState({ email: '', password: '', role: 'SUB_ADMIN' })
-  const [whitelistText, setWhitelistText] = useState('')
   const canManageUsers = isSuperAdminRole(session?.user?.role)
   const t = translations[language]
   const dismissFeedback = useCallback(() => { setError(''); setNotice('') }, [])
@@ -102,12 +96,7 @@ export function AdminPanel({ session, onLogout }) {
         ? current : schedulesToWindows(nextDashboard.schedules || []))
       setTrackBusId((current) => current || nextDashboard.buses?.[0]?.busId || '')
       if (canManageUsers) {
-        const [nextUsers, nextWhitelist] = await Promise.all([
-          loadAdminUsers(userRoleFilter),
-          loadStudentWhitelist(),
-        ])
-        setUsers(nextUsers)
-        setWhitelist(nextWhitelist)
+        setUsers(await loadAdminUsers(userRoleFilter))
       }
       setHasLoaded(true)
     } catch (loadError) {
@@ -195,15 +184,6 @@ export function AdminPanel({ session, onLogout }) {
     }, t.adminCreated)
   }
 
-  const addStudentUser = (event) => {
-    event.preventDefault()
-    runAdminAction(async () => {
-      const selectedBus = dashboard.buses.find((bus) => bus.busId === studentForm.busId)
-      await createAdminStudent({ ...studentForm, routeId: selectedBus?.routeId || 'ROUTE-CURRENT' })
-      setStudentForm({ name: '', email: '', password: '', studentCode: '', busId: '' })
-    }, t.studentCreated)
-  }
-
   const updateUserStatus = (userId, status) => {
     runAdminAction(() => updateUserStatusRequest(userId, status), t.userUpdated)
   }
@@ -218,23 +198,6 @@ export function AdminPanel({ session, onLogout }) {
 
   const deleteUser = (userId) => {
     runAdminAction(() => deleteAdminUser(userId), t.userDeleted)
-  }
-
-  const uploadWhitelist = (event) => {
-    event.preventDefault()
-    const emails = extractEmails(whitelistText)
-    runAdminAction(async () => {
-      await uploadStudentWhitelist(emails)
-      setWhitelistText('')
-    }, t.whitelistUpdated)
-  }
-
-  const uploadWhitelistFile = async (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    const text = await readWhitelistFile(file)
-    setWhitelistText((current) => [current, text].filter(Boolean).join('\n'))
-    event.target.value = ''
   }
 
   const openMatchMaker = () => {
@@ -394,30 +357,21 @@ export function AdminPanel({ session, onLogout }) {
               <UserManagementScreen
                 users={users}
                 currentUserId={session?.user?.userId}
-                whitelist={whitelist}
                 roleFilter={userRoleFilter}
                 adminForm={adminUserForm}
                 busForm={busForm}
                 driverForm={driverForm}
-                studentForm={studentForm}
-                buses={dashboard.buses}
-                whitelistText={whitelistText}
                 saving={saving}
                 onRoleFilterChange={setUserRoleFilter}
                 onAdminFormChange={setAdminUserForm}
                 onBusFormChange={setBusForm}
                 onDriverFormChange={setDriverForm}
-                onStudentFormChange={setStudentForm}
                 onCreateAdmin={addAdminUser}
                 onCreateBus={addBus}
                 onCreateDriver={addDriver}
-                onCreateStudent={addStudentUser}
                 onUpdateStatus={updateUserStatus}
                 onDeleteUser={deleteUser}
                 onResetPassword={resetUserPassword}
-                onWhitelistTextChange={setWhitelistText}
-                onWhitelistFile={uploadWhitelistFile}
-                onUploadWhitelist={uploadWhitelist}
                 t={t}
               />
             )}
@@ -607,32 +561,23 @@ function CreateDriverCard({ form, onChange, onSubmit, saving, t }) {
 }
 
 function UserManagementScreen({
-  buses,
   users,
   currentUserId,
-  whitelist,
   roleFilter,
   adminForm,
   busForm,
   driverForm,
-  studentForm,
-  whitelistText,
   saving,
   onRoleFilterChange,
   onAdminFormChange,
   onBusFormChange,
   onDriverFormChange,
-  onStudentFormChange,
   onCreateAdmin,
   onCreateBus,
   onCreateDriver,
-  onCreateStudent,
   onUpdateStatus,
   onDeleteUser,
   onResetPassword,
-  onWhitelistTextChange,
-  onWhitelistFile,
-  onUploadWhitelist,
   t,
 }) {
   return (
@@ -641,15 +586,6 @@ function UserManagementScreen({
 
       <div className="admin-management-grid">
         <CreateBusCard form={busForm} onChange={onBusFormChange} onSubmit={onCreateBus} saving={saving} t={t} />
-
-        <CreateStudentCard
-          form={studentForm}
-          buses={buses}
-          onChange={onStudentFormChange}
-          onSubmit={onCreateStudent}
-          saving={saving}
-          t={t}
-        />
 
         <form className="admin-form-card" onSubmit={onCreateAdmin}>
           <h3><UserPlus size={18} /> {t.newAdmin}</h3>
@@ -681,22 +617,6 @@ function UserManagementScreen({
 
         <CreateDriverCard form={driverForm} onChange={onDriverFormChange} onSubmit={onCreateDriver} saving={saving} t={t} />
 
-        <form className="admin-form-card" onSubmit={onUploadWhitelist}>
-          <h3><Users size={18} /> {t.studentWhitelist}</h3>
-          <label>
-            {t.whitelistEmails}
-            <textarea value={whitelistText} onChange={(event) => onWhitelistTextChange(event.target.value)} placeholder="student1@college.edu&#10;student2@college.edu" />
-          </label>
-          <label>
-            {t.uploadFile}
-            <input type="file" accept=".csv,.txt,.xlsx,text/csv,text/plain" onChange={onWhitelistFile} />
-          </label>
-          <button className="admin-btn-outline" type="submit" disabled={saving || extractEmails(whitelistText).length === 0}>
-            <Plus size={16} />
-            {t.uploadWhitelist}
-          </button>
-          <span className="admin-mini-copy">{t.approvedEmails(whitelist.length)}</span>
-        </form>
       </div>
 
       <div className="admin-filter-bar">
@@ -713,7 +633,7 @@ function UserManagementScreen({
         {users.map((user) => (
           <article className="admin-user-row" key={user.userId}>
             <div>
-              <strong>{user.email}</strong>
+              <strong>{user.username || user.email || user.userId}</strong>
               <span>{roleLabel(user.role, t)} / {t[normalizedStatus(user)]}</span>
             </div>
             {user.userId === currentUserId ? (
@@ -736,7 +656,7 @@ function UserManagementScreen({
                     </button>
                   )
                 })}
-                <button className="admin-danger-icon" type="button" onClick={() => onDeleteUser(user.userId)} disabled={saving} aria-label={`${t.deleteUser}: ${user.email}`} title={t.deleteUser}>
+                <button className="admin-danger-icon" type="button" onClick={() => onDeleteUser(user.userId)} disabled={saving} aria-label={`${t.deleteUser}: ${user.username || user.email || user.userId}`} title={t.deleteUser}>
                   <Trash2 size={16} />
                 </button>
               </div>
@@ -753,50 +673,6 @@ function UserManagementScreen({
         {users.length === 0 && <AdminState icon={<Ban size={22} />} title={t.noUsers} />}
       </div>
     </div>
-  )
-}
-
-function CreateStudentCard({ form, buses, onChange, onSubmit, saving, t }) {
-  return (
-    <form className="admin-form-card" onSubmit={onSubmit}>
-      <h3><UserPlus size={18} /> {t.newStudent}</h3>
-      <label>
-        {t.studentName}
-        <input value={form.name} onChange={(event) => onChange((current) => ({ ...current, name: event.target.value }))} placeholder={t.studentName} required />
-      </label>
-      <label>
-        {t.loginEmail}
-        <input type="email" value={form.email} onChange={(event) => onChange((current) => ({ ...current, email: event.target.value }))} placeholder="student@college.edu" required />
-      </label>
-      <label>
-        {t.studentCode}
-        <input value={form.studentCode} onChange={(event) => onChange((current) => ({ ...current, studentCode: event.target.value }))} placeholder={t.optional} />
-      </label>
-      <label>
-        {t.primaryBus}
-        <select value={form.busId} onChange={(event) => onChange((current) => ({ ...current, busId: event.target.value }))}>
-          <option value="">{t.noBus}</option>
-          {buses.map((bus) => (
-            <option key={bus.busId} value={bus.busId}>
-              {busLabel(bus)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t.initialPassword}
-        <div className="admin-password-row">
-          <input type="password" minLength={8} autoComplete="new-password" value={form.password} onChange={(event) => onChange((current) => ({ ...current, password: event.target.value }))} placeholder={t.minimumPassword} required />
-          <button type="button" aria-label={t.generatePassword} title={t.generatePassword} onClick={() => onChange((current) => ({ ...current, password: generateInitialPassword() }))}>
-            <KeyRound size={15} />
-          </button>
-        </div>
-      </label>
-      <button className="admin-btn-outline" type="submit" disabled={saving}>
-        <UserPlus size={16} />
-        {t.createStudent}
-      </button>
-    </form>
   )
 }
 
@@ -1024,13 +900,6 @@ function updateWindow(current, shift, busId, field, value) {
   }
 }
 
-function extractEmails(text) {
-  return [...new Set(String(text || '')
-    .split(/[\s,;]+/)
-    .map((email) => email.trim().toLowerCase())
-    .filter((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))]
-}
-
 function generateInitialPassword() {
   const bytes = new Uint32Array(3)
   if (globalThis.crypto?.getRandomValues) {
@@ -1039,16 +908,6 @@ function generateInitialPassword() {
     bytes.set(bytes.map(() => Math.floor(Math.random() * 36 ** 6)))
   }
   return `BusBuddy-${Array.from(bytes).map((value) => value.toString(36)).join('-')}`
-}
-
-async function readWhitelistFile(file) {
-  const name = file.name.toLowerCase()
-  if (name.endsWith('.xlsx')) {
-    const readXlsxFile = (await import('read-excel-file')).default
-    const rows = await readXlsxFile(file)
-    return rows.flat().join('\n')
-  }
-  return file.text()
 }
 
 function adminMapBus(busId, location) {
